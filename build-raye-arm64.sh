@@ -36,6 +36,10 @@ done
 cd "$SRC/iso"
 # build.sh lit tools/release.local.conf avec pipefail : absent, son sed sort en code 2
 touch tools/release.local.conf
+# les depots Raye ne sont pas toujours a la meme version : build.sh refuse de demarrer.
+# --write aligne les copies locales (clones temporaires, rien n'est pousse).
+python3 -B tools/release_name.py --write || true
+python3 -B tools/release_name.py --check
 cp build.sh build-arm64.sh
 sed -i -E 's#(compiled_sources\(\) \{ echo ")[^"]*(")#\1$src/installer $src/settings $src/theme $src/archive $src/files $src/apps $src/account $src/community\2#' build-arm64.sh
 grep -q 'compiled_sources() { echo "$src/installer $src/settings $src/theme' build-arm64.sh \
