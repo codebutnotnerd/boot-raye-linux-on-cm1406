@@ -10,6 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build Raye for arm64
+        timeout-minutes: 330
         run: |
           apt-get update && apt-get install -y sudo
           ./build-raye-arm64.sh
