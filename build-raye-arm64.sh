@@ -34,6 +34,8 @@ done
 
 # 1) Copie de build.sh sans les paquets amd64 (le store et l'ordonnanceur de jeu).
 cd "$SRC/iso"
+# build.sh lit tools/release.local.conf avec pipefail : absent, son sed sort en code 2
+touch tools/release.local.conf
 cp build.sh build-arm64.sh
 sed -i -E 's#(compiled_sources\(\) \{ echo ")[^"]*(")#\1$src/installer $src/settings $src/theme $src/archive $src/files $src/apps $src/account $src/community\2#' build-arm64.sh
 grep -q 'compiled_sources() { echo "$src/installer $src/settings $src/theme' build-arm64.sh \
