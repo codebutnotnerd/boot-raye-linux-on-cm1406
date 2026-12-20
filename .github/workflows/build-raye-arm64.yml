@@ -1,0 +1,19 @@
+name: Raye arm64 build
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    container:
+      image: debian:13
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Raye for arm64
+        run: |
+          apt-get update && apt-get install -y sudo
+          ./build-raye-arm64.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raye-arm64-debs
+          path: out/
