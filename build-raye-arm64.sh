@@ -44,6 +44,9 @@ cp build.sh build-arm64.sh
 sed -i -E 's#(compiled_sources\(\) \{ echo ")[^"]*(")#\1$src/installer $src/settings $src/theme $src/archive $src/files $src/apps $src/account $src/community\2#' build-arm64.sh
 grep -q 'compiled_sources() { echo "$src/installer $src/settings $src/theme' build-arm64.sh \
   || { echo "build.sh de Raye a changé : adaptez la ligne compiled_sources" >&2; exit 1; }
+# installer/debian/rules appelle cargo sans le declarer en Build-Depends : on l'installe dans le chroot.
+sed -i 's#apt-get build-dep -y -q --no-install-recommends \./#&\n            apt-get install -y -q --no-install-recommends cargo rustc#' build-arm64.sh
+grep -q 'cargo rustc' build-arm64.sh || { echo "patch cargo non applique : build.sh de Raye a change" >&2; exit 1; }
 # ne pas exiger l'archive ni la clé de signature du mainteneur
 export LOCAL_REPO=1 PROXY= WORK OUT
 
