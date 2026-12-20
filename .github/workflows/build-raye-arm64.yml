@@ -15,6 +15,7 @@ jobs:
           apt-get update && apt-get install -y sudo
           ./build-raye-arm64.sh
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: raye-arm64-debs
           path: out/
