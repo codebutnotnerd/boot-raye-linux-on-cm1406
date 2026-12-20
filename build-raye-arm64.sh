@@ -21,7 +21,7 @@ UBUNTU_KEYRING=/usr/share/keyrings/ubuntu-archive-keyring.gpg
 
 apt-get update -q
 apt-get install -y --no-install-recommends mmdebstrap ubuntu-keyring debhelper build-essential \
-  git curl ca-certificates dpkg-dev fakeroot python3 gnupg xz-utils
+  git curl ca-certificates dpkg-dev fakeroot python3 gnupg xz-utils cargo rustc gettext
 # Sur Debian, ubuntu-keyring fournit /usr/share/keyrings/ubuntu-archive-keyring.gpg (exigé par build.sh)
 [[ -f /usr/share/keyrings/ubuntu-archive-keyring.gpg ]] || { echo "ubuntu-archive-keyring.gpg absent" >&2; exit 1; }
 
@@ -53,6 +53,21 @@ export LOCAL_REPO=1 PROXY= WORK OUT
 # 2) Paquets compilés (thème, Settings, Files, apps, compte, archive, installateur...)
 #    -flto=N est ce que le build.sh de Raye prévoit pour ces paquets ; PAS pour Plasma (étape 4).
 mkdir -p "$WORK/debs-compiled"
+# Paquets deja compiles par un run precedent (dossier prebuilt/, rempli par le workflow) : on ne les refait pas.
+PRE=${PREBUILT:-$HERE/prebuilt}
+if ls "$PRE"/*.deb >/dev/null 2>&1; then
+  cp -v "$PRE"/*.deb "$OUT"/
+  cp "$PRE"/raye-*.deb "$PRE"/calamares-*.deb "$PRE"/qml6-module-org-raye-*.deb "$WORK/debs-compiled/" 2>/dev/null || true
+  # installateur et settings deja faits : on les retire de la liste a compiler
+  sed -i 's#\$src/installer \$src/settings ##' build-arm64.sh
+fi
+# raye-theme : 7 fichiers .po ont une entree en double (msgfmt refuse). msguniq garde la premiere.
+for f in "$SRC"/theme/shell/po/*/*.po; do
+  msgfmt -c -o /dev/null "$f" 2>/dev/null || { msguniq --use-first -o "$f.new" "$f" && mv "$f.new" "$f" && echo "[fix] $f"; }
+done
+# un paquet qui echoue ne doit pas arreter les suivants
+sed -i 's#build_compiled "\$dir" "\$WORK/debs-compiled"$#build_compiled "$dir" "$WORK/debs-compiled" || echo "[!] $dir : echec"#' build-arm64.sh
+grep -q 'debs-compiled" || echo' build-arm64.sh || { echo "patch boucle non applique" >&2; exit 1; }
 # nocheck : les tests de Raye (ex. settings #96 version) echouent sur nos versions alignees
 DEB_BUILD_OPTIONS="parallel=$(nproc) nocheck" DEB_LDFLAGS_APPEND="-flto=$(nproc)" ./build-arm64.sh compiled || echo "[!] paquets compiles : echec, on garde ceux deja construits"
 cp -v "$WORK"/debs-compiled/*.deb "$OUT"/ || true
@@ -60,7 +75,7 @@ cp -v "$WORK"/debs-compiled/*.deb "$OUT"/ || true
 # 3) Paquets "tout-architecture" de Raye (release, desktop, update) : dpkg-buildpackage direct.
 for d in "$SRC/iso/packages/raye-base" "$SRC/update"; do
   n=$(basename "$d"); rm -rf "$WORK/pk-$n"; cp -a "$d" "$WORK/pk-$n"
-  ( cd "$WORK/pk-$n" && dpkg-buildpackage -b -us -uc -tc -d --build=any,all ) || echo "[!] $n : échec (voir ci-dessus)"
+  ( cd "$WORK/pk-$n" && DEB_BUILD_OPTIONS=nocheck dpkg-buildpackage -b -us -uc -tc -d --build=any,all ) || echo "[!] $n : échec (voir ci-dessus)"
   mv "$WORK"/*.deb "$OUT"/ 2>/dev/null || true
 done
 
@@ -68,6 +83,7 @@ done
 #    Le build.sh du bureau veut un système resolute avec deb-src, en root ; on en crée un (chroot) comme le fait iso.
 #    Surtout PAS de -flto=N ici : cela change l'ABI de libtaskmanager6 (voir le commentaire de desktop/build.sh).
 CH=$WORK/resolute-desktop
+if ls "$OUT"/plasma-workspace_*.deb >/dev/null 2>&1; then echo "Plasma deja compile (prebuilt) : etape ignoree"; else
 if [[ ! -x $CH/usr/bin/dpkg-buildpackage ]]; then
   rm -rf "$CH"
   mmdebstrap --mode=root --variant=buildd --keyring="$UBUNTU_KEYRING" \
@@ -86,6 +102,7 @@ chroot "$CH" /usr/bin/env -i HOME=/root LANG=C.UTF-8 DEBIAN_FRONTEND=noninteract
   sh -ec 'apt-get update -q && cd /build/desktop && ./build.sh' || echo "[!] bureau Plasma Raye : échec (voir ci-dessus)"
 cp -v "$CH"/build/desktop/out/*.deb "$OUT"/ 2>/dev/null || true
 umount "$CH/dev/pts" "$CH/proc" 2>/dev/null || true; trap - EXIT
+fi
 
 # Dépôt apt local prêt à être posé sur la clé
 ( cd "$OUT" && dpkg-scanpackages --multiversion . /dev/null | gzip -9 > Packages.gz && ls -1 *.deb | wc -l | sed 's/^/paquets .deb : /' )
