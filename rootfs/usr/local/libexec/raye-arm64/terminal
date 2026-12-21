@@ -1,0 +1,23 @@
+#!/bin/bash
+set -u
+cd "$HOME" || exit 1
+uid="$(id -u)"
+export XDG_RUNTIME_DIR="/run/user/$uid"
+n=0
+while [[ ! -d "$XDG_RUNTIME_DIR" && $n -lt 60 ]]; do sleep 1; n=$((n+1)); done
+[[ -d "$XDG_RUNTIME_DIR" ]] || { echo "raye-terminal: $XDG_RUNTIME_DIR absent apres ${n}s (linger ?)" >&2; exit 1; }
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+export LIBSEAT_BACKEND=seatd SEATD_VTBOUND=0 LANG=C.UTF-8
+n=0
+until ls /dev/dri/card[0-9] >/dev/null 2>&1 || (( n >= 20 )); do sleep 1; n=$((n+1)); done
+card=/dev/dri/card0
+for c in /sys/class/drm/card[0-9]; do
+  [[ -e "$c" && -e "/dev/dri/$(basename "$c")" ]] || continue
+  if [[ "$(readlink -f "$c/device/driver" 2>/dev/null)" == *mediatek* ]]; then card="/dev/dri/$(basename "$c")"; break; fi
+done
+unset WAYLAND_DISPLAY DISPLAY LD_PRELOAD LD_LIBRARY_PATH LIBGL_ALWAYS_SOFTWARE GALLIUM_DRIVER MESA_LOADER_DRIVER_OVERRIDE
+[[ -f /etc/raye-arm64/console.env ]] && . /etc/raye-arm64/console.env
+export XKB_DEFAULT_LAYOUT="${XKB_DEFAULT_LAYOUT:-us}"
+export WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1 WLR_DRM_DEVICES="$card" AQ_DRM_DEVICES="$card" XDG_SESSION_TYPE=wayland
+echo "raye-terminal: ecran $card, clavier $XKB_DEFAULT_LAYOUT"
+exec cage -- foot -e /usr/local/libexec/raye-arm64/terminal-shell

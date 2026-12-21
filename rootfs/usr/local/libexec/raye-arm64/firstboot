@@ -1,0 +1,113 @@
+#!/bin/bash
+set -u
+ST=/var/lib/raye-arm64
+LOG=/var/log/raye-arm64-firstboot.log
+exec >>"$LOG" 2>&1
+export DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 NEEDRESTART_MODE=l
+echo "== $(date -u +%FT%TZ) premier demarrage : debut"
+RAYE_USER=raye; RAYE_SESSION=plasma; RAYE_AUTOLOGIN=1
+[[ -f /etc/raye-arm64/firstboot.conf ]] && . /etc/raye-arm64/firstboot.conf
+
+fail() { echo "[-] $*"; echo "$*" > $ST/firstboot.reason; touch $ST/firstboot.failed; rm -f $ST/firstboot.pending; rm -f /usr/sbin/policy-rc.d; exit 1; }
+
+n=$(( $(cat $ST/firstboot.attempts 2>/dev/null || echo 0) + 1 )); echo "$n" > $ST/firstboot.attempts
+(( n <= 3 )) || fail "3 essais sans succes"
+
+# Wi-Fi / reseau
+echo "== attente du reseau"
+ok=0
+for i in $(seq 1 90); do
+  if curl -fsS -m 8 -o /dev/null http://ports.ubuntu.com/ubuntu-ports/dists/resolute/Release; then ok=1; break; fi
+  sleep 5
+done
+(( ok )) || fail "pas de reseau (Wi-Fi : nmtui, puis sudo raye-arm64 firstboot-retry)"
+
+# pas de gros blocs d'ecriture en attente (la cle USB bloquait le noyau ChromeOS)
+
+echo 0 > /proc/sys/kernel/hung_task_panic 2>/dev/null || true
+echo 8388608 > /proc/sys/vm/dirty_background_bytes 2>/dev/null || true
+echo 33554432 > /proc/sys/vm/dirty_bytes 2>/dev/null || true
+
+# ne rien demarrer/redemarrer pendant l'installation (SDDM, NetworkManager...)
+printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d; chmod 755 /usr/sbin/policy-rc.d
+
+# depot local des paquets Raye (arm64) : prioritaire sur Ubuntu pour garder les correctifs Raye
+printf 'deb [trusted=yes] file:/var/lib/raye-arm64/debs ./\n' > /etc/apt/sources.list.d/raye-local.list
+printf 'Package: *\nPin: origin ""\nPin-Priority: 1001\n' > /etc/apt/preferences.d/90-raye-local
+for i in 1 2 3; do apt-get update && break; sleep 10; done
+
+APT=(apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef)
+bulk_or_each() {
+  local label="$1"; shift
+  local p avail=()
+  for p in "$@"; do
+    if apt-cache show "$p" >/dev/null 2>&1; then avail+=("$p"); else echo "[!] $p : introuvable (ignore)"; fi
+  done
+  (( ${#avail[@]} )) || return 0
+  echo "== $label : ${avail[*]}"
+  if ! "${APT[@]}" "${avail[@]}"; then
+    echo "[!] $label : echec groupe, essai paquet par paquet"
+    dpkg --configure -a || true
+    for p in "${avail[@]}"; do "${APT[@]}" "$p" || echo "[!] $p : echec (ignore)"; done
+  fi
+}
+
+# 1) noyau du bureau : Plasma Raye + SDDM + theme Raye
+bulk_or_each "bureau Plasma Raye" sddm plasma-workspace plasma-desktop plasma-session-wayland kwin-wayland \
+  raye-plasma-standard raye-theme raye-shell raye-style raye-icon-theme raye-cursor-theme raye-sound-theme \
+  raye-polkit-agent sddm-theme-raye plymouth-theme-raye raye-app-identity raye-release
+for p in sddm plasma-workspace plasma-desktop raye-shell raye-theme; do
+  dpkg -s "$p" 2>/dev/null | grep -q '^Status: install ok installed' || fail "paquet essentiel non installe : $p (voir $LOG)"
+done
+
+# 2) session Raye (Hyprland) + applications Raye
+bulk_or_each "session Raye Hyprland" raye-hyprland
+bulk_or_each "applications Raye" raye-settings raye-files raye-update raye-calendar raye-clock raye-controlpanel \
+  raye-graphics raye-taskmanager raye-regedit raye-scan raye-community xdg-desktop-portal-raye raye-kde-dolphin konsole
+# 3) son, Bluetooth, pilotes graphiques logiciels, polices, bureau KDE
+bulk_or_each "son, graphique, polices" pipewire-audio pipewire-pulse wireplumber alsa-utils alsa-ucm-conf bluez \
+  libgl1-mesa-dri libegl-mesa0 libgbm1 mesa-vulkan-drivers qt6-wayland xwayland fonts-inter fonts-noto-core \
+  fonts-noto-color-emoji kscreen kde-config-sddm xdg-user-dirs xdg-desktop-portal-kde plasma-nm plasma-pa bluedevil powerdevil
+
+# ---- configuration de SDDM et de la session ----
+sess_file=""
+case "$RAYE_SESSION" in
+  hyprland) sess_file="$(cd /usr/share/wayland-sessions 2>/dev/null && ls raye-hyprland.desktop 2>/dev/null | head -1)" ;;
+  *)        sess_file="$(cd /usr/share/wayland-sessions 2>/dev/null && ls plasma.desktop plasmawayland.desktop 2>/dev/null | head -1)" ;;
+esac
+echo "== sessions disponibles dans SDDM :"; ls /usr/share/wayland-sessions /usr/share/xsessions 2>/dev/null
+mkdir -p /etc/sddm.conf.d
+cat > /etc/sddm.conf.d/10-raye-arm64.conf <<EOC
+[General]
+DisplayServer=wayland
+GreeterEnvironment=QT_WAYLAND_SHELL_INTEGRATION=layer-shell
+
+[Wayland]
+CompositorCommand=kwin_wayland --drm --no-lockscreen --no-global-shortcuts --locale1
+EOC
+if [[ "$RAYE_AUTOLOGIN" == 1 && -n "$sess_file" ]]; then
+  cat > /etc/sddm.conf.d/20-raye-session.conf <<EOC
+[Autologin]
+User=$RAYE_USER
+Session=$sess_file
+Relogin=false
+EOC
+else
+  rm -f /etc/sddm.conf.d/20-raye-session.conf
+fi
+ls /etc/sddm.conf.d; ls /usr/share/sddm/themes 2>/dev/null
+
+# SDDM devient l'ecran de connexion ; le terminal reste le secours
+echo /usr/bin/sddm > /etc/X11/default-display-manager 2>/dev/null || true
+systemctl enable sddm.service || ln -sf /usr/lib/systemd/system/sddm.service /etc/systemd/system/display-manager.service
+systemctl set-default graphical.target
+systemctl disable raye-terminal.service
+systemctl enable raye-graphics-watchdog.service
+rm -f /usr/sbin/policy-rc.d
+if command -v plymouth-set-default-theme >/dev/null 2>&1; then :; fi
+
+touch $ST/firstboot.done; rm -f $ST/firstboot.pending $ST/firstboot.failed
+echo "== $(date -u +%FT%TZ) premier demarrage : termine, redemarrage"
+sync
+sleep 5
+systemctl reboot

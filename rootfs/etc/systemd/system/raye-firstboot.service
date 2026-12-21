@@ -1,0 +1,14 @@
+[Unit]
+Description=Raye first boot: install the Raye desktop (runs once, needs Wi-Fi)
+ConditionPathExists=/var/lib/raye-arm64/firstboot.pending
+After=network-online.target NetworkManager.service systemd-user-sessions.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/libexec/raye-arm64/firstboot
+TimeoutStartSec=infinity
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

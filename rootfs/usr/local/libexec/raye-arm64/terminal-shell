@@ -1,0 +1,28 @@
+#!/bin/bash
+ST=/var/lib/raye-arm64
+LOG=/var/log/raye-arm64-firstboot.log
+clear
+echo "Raye Linux sur ASUS CM1406"
+echo "=========================="
+if [[ -f $ST/firstboot.pending ]]; then
+  echo "Installation du bureau Raye en cours (20 a 60 minutes ou plus, Wi-Fi necessaire)."
+  echo "Ne pas eteindre. La machine redemarre toute seule sur le bureau a la fin."
+  echo "Journal : $LOG"
+  echo
+  tail -n 30 -F "$LOG" 2>/dev/null &
+  tp=$!
+  while [[ -f $ST/firstboot.pending ]]; do sleep 5; done
+  kill "$tp" 2>/dev/null
+  echo
+fi
+if [[ -f $ST/firstboot.failed ]]; then
+  echo "[!] L'installation du bureau a echoue : $(cat $ST/firstboot.reason 2>/dev/null)"
+  echo "    Journal : $LOG"
+  echo "    Reessayer : sudo raye-arm64 firstboot-retry"
+elif [[ -f $ST/graphics.failed ]]; then
+  echo "[!] Le bureau ne s'est pas affiche. Journal : /var/log/raye-graphics-failure.log"
+  echo "    Choisir une autre session : sudo raye-session hyprland   (ou plasma)"
+  echo "    Rendu logiciel de Plasma  : sudo raye-session software on"
+fi
+echo "Wi-Fi : nmtui   |   Etat : raye-session status"
+exec bash -l

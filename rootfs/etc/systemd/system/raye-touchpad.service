@@ -1,0 +1,12 @@
+[Unit]
+Description=Bind the Elan touchpad to hid-multitouch (CM1406)
+After=systemd-modules-load.service systemd-udev-settle.service
+Before=raye-terminal.service display-manager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/libexec/raye-arm64/touchpad-bind
+
+[Install]
+WantedBy=multi-user.target

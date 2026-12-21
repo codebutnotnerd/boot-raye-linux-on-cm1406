@@ -1,0 +1,23 @@
+[Unit]
+Description=Raye on-screen terminal (cage + foot): first boot progress and recovery
+After=systemd-user-sessions.service seatd.service
+Wants=seatd.service
+# le terminal et le bureau ne partagent jamais l'ecran
+Conflicts=sddm.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=@USER@
+Group=@USER@
+SupplementaryGroups=video input render audio seat
+ExecStart=/usr/local/libexec/raye-arm64/terminal
+Restart=always
+RestartSec=3
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

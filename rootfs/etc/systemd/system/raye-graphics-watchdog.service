@@ -1,0 +1,12 @@
+[Unit]
+Description=Raye: fall back to the on-screen terminal when the desktop does not come up
+ConditionPathExists=/var/lib/raye-arm64/firstboot.done
+After=display-manager.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/libexec/raye-arm64/graphics watch
+TimeoutStopSec=10
+
+[Install]
+WantedBy=graphical.target
