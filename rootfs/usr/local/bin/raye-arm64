@@ -1,5 +1,4 @@
 #!/bin/bash
-# raye-arm64 firstboot-retry | log | diag
 set -u
 ST=/var/lib/raye-arm64
 case "${1:-}" in

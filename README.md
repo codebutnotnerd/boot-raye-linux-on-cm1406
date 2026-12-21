@@ -1,69 +1,71 @@
-# Raye Linux (Ubuntu 26.04 ARM64) sur l'ASUS Chromebook CM1406
+# Raye Linux (Ubuntu 26.04 ARM64) for the ASUS Chromebook CM1406
 
-Version 0.1 : **première version, jamais lancée sur un vrai CM1406**. À essayer sur une clé sans importance.
+Version 0.2. It has never been run on a real CM1406, so try it on a USB stick you don't care about.
 
-Ce programme fabrique une clé USB qui démarre sur le CM1406 avec :
+The installer builds a bootable USB stick for the CM1406 containing:
 
-- Ubuntu 26.04 ARM64 (`ubuntu-base`, téléchargé et vérifié par SHA256 + signature GPG)
-- le noyau ChromeOS du Chromebook, re-signé avec les clés développeur (même méthode que le projet Arch du CM1406)
-- le **vrai bureau Plasma de Raye** recompilé pour ARM64 (paquets `raye-arm64-debs` de ton GitHub Actions)
-- la session **Raye (Hyprland)** à côté de Plasma, choisie dans le menu « Session » de l'écran de connexion
+- Ubuntu 26.04 ARM64 (`ubuntu-base`, downloaded and checked against its SHA256 sums and GPG signature)
+- the ChromeOS kernel from the Chromebook, re-signed with the developer keys (same method as the CM1406 Arch project)
+- the Raye Plasma desktop rebuilt for ARM64 (the `raye-arm64-debs` packages from GitHub Actions)
+- a Raye (Hyprland) session next to Plasma, selectable from the "Session" menu on the login screen
 
-ChromeOS reste sur le stockage interne. Retirer la clé pour redémarrer sous ChromeOS.
+ChromeOS stays on the internal storage. Unplug the stick to boot back into it.
 
-## Ce qu'il faut
+## Requirements
 
-- CM1406 en Developer Mode, clé USB de 16 Go (10 Go minimum), Wi-Fi WPA2 (un partage de connexion de téléphone convient)
-- `boot-raye-ubuntu-cm1406-0.1.zip` (ce dossier) et `raye-arm64-debs.zip` (l'artefact complet : environ 58 `.deb`), tous deux dans le dossier **Téléchargements** de ChromeOS. S'il y a plusieurs `raye-arm64-debs*.zip`, le plus gros est pris.
+- A CM1406 in Developer Mode
+- A USB stick, 16 GB recommended (10 GB minimum)
+- Wi-Fi with WPA2 (a phone hotspot works)
+- `boot-raye-ubuntu-cm1406-0.2.zip` and `raye-arm64-debs.zip` (the full artifact, about 58 `.deb` files), both in the ChromeOS Downloads folder. If there are several `raye-arm64-debs*.zip` files, the largest one is used.
 
-## Installer
+## Install
 
-1. Ouvrir crosh (`Ctrl+Alt+T`), taper `shell`, puis :
+1. Open crosh (`Ctrl+Alt+T`), type `shell`, then:
    ```sh
    cd /var/tmp
-   bsdtar -xf ~/MyFiles/Downloads/boot-raye-ubuntu-cm1406-0.1.zip
+   bsdtar -xf ~/MyFiles/Downloads/boot-raye-ubuntu-cm1406-0.2.zip
    cd boot-raye-ubuntu-cm1406
    ```
-2. Brancher la clé. Ouvrir VT2 (`Ctrl+Alt+Actualiser`), se connecter en `chronos`, puis :
+2. Plug in the stick. Switch to VT2 (`Ctrl+Alt+Refresh`), log in as `chronos`, then:
    ```sh
    cd /var/tmp/boot-raye-ubuntu-cm1406
-   sudo bash install.sh --dry-run        # vérifie tout, n'écrit rien sur la clé
-   sudo bash install.sh                  # la vraie installation (efface la clé)
+   sudo bash install.sh --dry-run
+   sudo bash install.sh
    ```
-   L'installateur demande le mot de passe de l'utilisateur `raye`, le nom et le mot de passe du Wi-Fi, puis de retaper le chemin de la clé avant de l'effacer.
-3. Redémarrer avec la clé branchée, `Ctrl+U` à l'écran « OS verification is OFF ».
+   The dry run checks everything and writes nothing to the stick. The second command does the real install and erases the stick. It asks for the password of the `raye` user, the Wi-Fi name and password, and makes you retype the device path before wiping it.
+3. Reboot with the stick plugged in and press `Ctrl+U` at the "OS verification is OFF" screen.
 
-Options utiles : `--session hyprland` (démarrer sur Hyprland), `--no-autologin` (afficher l'écran de connexion), `--user`, `--keymap`, `--locale`, `--timezone`, `--debs <zip|dossier>`. `sudo bash install.sh --help` les liste.
+Other options: `--session hyprland`, `--no-autologin`, `--user`, `--keymap`, `--locale`, `--timezone`, `--debs <zip|dir>`. `sudo bash install.sh --help` lists them.
 
-## Au démarrage
+## What happens at boot
 
-1. **Premier démarrage (20 à 60 minutes ou plus, Wi-Fi nécessaire)** : un terminal s'affiche et montre l'installation de Plasma Raye, Raye Settings, Raye Files, etc., depuis le dépôt local de la clé et depuis Ubuntu. Ne pas éteindre. La machine redémarre seule. Journal : `/var/log/raye-arm64-firstboot.log`.
-2. **Ensuite** : SDDM avec le thème Raye lance Plasma (connexion automatique de `raye`).
-3. **Changer de bureau**, comme sur Raye Linux : se déconnecter, puis choisir la session dans le menu de l'écran de connexion (Plasma ou Raye Hyprland). Ou en ligne de commande :
+1. First boot takes 20 to 60 minutes or more and needs Wi-Fi. A terminal shows Plasma, Raye Settings, Raye Files and the rest being installed from the stick's local package repo and from Ubuntu. Don't power off. The machine reboots by itself when it's done. The log is `/var/log/raye-arm64-firstboot.log`.
+2. After that, SDDM with the Raye theme starts Plasma and logs `raye` in automatically.
+3. To switch desktops, log out and pick a session from the login screen menu, or run:
    ```sh
    sudo raye-session plasma | hyprland | login | terminal | status
    ```
 
-## Si le bureau ne s'affiche pas
+## If no desktop shows up
 
-Je n'ai pas pu tester l'affichage de Plasma sur le GPU Mali-G57 de ce Chromebook : le projet CM1406 n'a prouvé que Hyprland. Plasma tourne probablement en rendu logiciel, donc lentement.
+I haven't been able to test Plasma on this Chromebook's Mali-G57 GPU. The CM1406 project only showed Hyprland working. Plasma probably falls back to software rendering, which is slow.
 
-- Si aucun bureau n'apparaît au bout de 3 minutes, un service rend l'écran au terminal et écrit `/var/log/raye-graphics-failure.log`. Après 3 démarrages de suite sans bureau confirmé, SDDM est sauté et le terminal démarre directement.
-- Dans le terminal : `raye-arm64 diag` (état de l'écran, de SDDM et du Wi-Fi), `sudo raye-session hyprland` (essayer l'autre session), `sudo raye-session software on` (forcer le rendu logiciel de Plasma), `nmtui` (Wi-Fi).
-- Si l'installation du bureau a échoué : `raye-arm64 log`, puis `sudo raye-arm64 firstboot-retry` et `sudo reboot`.
-- Envoyer `/var/log/raye-arm64-firstboot.log` et `/var/log/raye-graphics-failure.log` pour corriger.
+- If there is no desktop after 3 minutes, a service hands the screen back to the terminal and writes `/var/log/raye-graphics-failure.log`. After 3 boots in a row without a working desktop, SDDM is skipped and the terminal starts directly.
+- In the terminal you have `raye-arm64 diag` (screen, SDDM and Wi-Fi state), `sudo raye-session hyprland` to try the other session, `sudo raye-session software on` to force software rendering in Plasma, and `nmtui` for Wi-Fi.
+- If the desktop install itself failed, check `raye-arm64 log`, then run `sudo raye-arm64 firstboot-retry` and `sudo reboot`.
+- To report a problem, send `/var/log/raye-arm64-firstboot.log` and `/var/log/raye-graphics-failure.log`.
 
-## Limites connues
+## Known limitations
 
-- Pas de GPU Mali accéléré dans cette version : le pilote libmali de ChromeOS demande une adaptation à la glibc d'Ubuntu que le projet Arch fait avec un outil dédié. Étape suivante, une fois le bureau démarré.
-- Pas de Raye Store, pas de GRUB ni de chiffrement/TPM de Raye (réservés au PC amd64).
-- Pas de suspension (désactivée, comme dans le projet CM1406). Pas de décodage vidéo matériel.
-- La signature GPG de l'image Ubuntu est vérifiée avec les deux clés publiées de « Ubuntu CD Image Automatic Signing Key ». Si l'installateur refuse la signature alors que le réseau fonctionne, `UBUNTU_SKIP_GPG=1` la saute (à éviter).
-- Les noms de paquets Ubuntu 26.04 n'ont pas pu être vérifiés ici : les paquets introuvables sont ignorés et listés dans le journal, et seuls Plasma, SDDM, `raye-shell` et `raye-theme` sont obligatoires.
-- Tests faits ici : syntaxe, shellcheck, essai à blanc avec de faux outils ChromeOS. Rien n'a été exécuté sur le matériel.
+- No GPU acceleration yet. ChromeOS's libmali driver needs to be adapted to Ubuntu's glibc, which the Arch project does with a dedicated tool. That's the next step once the desktop boots.
+- No Raye Store, and no GRUB or TPM encryption from Raye (those are amd64 only).
+- Suspend is disabled, as in the CM1406 project. No hardware video decoding.
+- The Ubuntu image signature is checked against the two published "Ubuntu CD Image Automatic Signing Key" keys. If the installer rejects the signature while your network works, `UBUNTU_SKIP_GPG=1` skips the check. Avoid it if you can.
+- I couldn't verify the Ubuntu 26.04 package names. Packages that can't be found are skipped and listed in the log. Only Plasma, SDDM, `raye-shell` and `raye-theme` are required.
+- What was tested: syntax, shellcheck, and a dry run with fake ChromeOS tools. Nothing has run on the hardware.
 
-## Dépannage de la clé
+## Troubleshooting
 
-- Écran noir sur le logo plus de 3 minutes : couper (bouton d'alimentation), débrancher la clé, `Ctrl+D` pour ChromeOS.
-- Après une mise à jour de ChromeOS, le noyau de la clé peut ne plus démarrer : relancer `sudo bash install.sh` (il refait la clé).
-- Journal de l'installation : `/var/tmp/raye-ubuntu-install.log`.
+- Black screen on the logo for more than 3 minutes: hold the power button, unplug the stick, and press `Ctrl+D` to boot ChromeOS.
+- After a ChromeOS update the stick's kernel may stop booting. Run `sudo bash install.sh` again to rebuild the stick.
+- Install log: `/var/tmp/raye-ubuntu-install.log`.

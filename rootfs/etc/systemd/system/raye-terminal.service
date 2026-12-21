@@ -2,7 +2,6 @@
 Description=Raye on-screen terminal (cage + foot): first boot progress and recovery
 After=systemd-user-sessions.service seatd.service
 Wants=seatd.service
-# le terminal et le bureau ne partagent jamais l'ecran
 Conflicts=sddm.service
 StartLimitIntervalSec=60
 StartLimitBurst=5

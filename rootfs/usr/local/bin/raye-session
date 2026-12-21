@@ -1,6 +1,4 @@
 #!/bin/bash
-# Choisir le bureau du prochain demarrage : plasma (Raye Plasma), hyprland (Raye Hyprland), terminal.
-# Au sinon, l'ecran de connexion SDDM propose aussi les deux sessions dans son menu "Session".
 set -u
 ST=/var/lib/raye-arm64
 CONF=/etc/sddm.conf.d/20-raye-session.conf

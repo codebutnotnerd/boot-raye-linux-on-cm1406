@@ -1,6 +1,4 @@
 #!/bin/bash
-# graphics guard  : ExecCondition de sddm.service (exit 1 = ne pas demarrer SDDM)
-# graphics watch  : surveille que le bureau s'affiche, sinon rend l'ecran au terminal
 ST=/var/lib/raye-arm64
 mkdir -p "$ST"
 alive() { pgrep -x kwin_wayland >/dev/null || pgrep -x Hyprland >/dev/null || pgrep -x plasmashell >/dev/null; }
@@ -16,7 +14,6 @@ case "${1:-}" in
     fi
     exit 0 ;;
   watch)
-    # le bureau doit apparaitre en 3 minutes
     for i in $(seq 1 90); do alive && break; sleep 2; done
     if ! alive; then
       { echo "== $(date -u +%FT%TZ) aucun compositeur apres 3 min"; journalctl -b -u sddm --no-pager | tail -150; } > /var/log/raye-graphics-failure.log 2>&1
@@ -24,7 +21,6 @@ case "${1:-}" in
       systemctl start --no-block raye-terminal.service
       exit 0
     fi
-    # bureau reste en vie 90 s : on le considere confirme
     sleep 90
     if alive; then echo 0 > $ST/boots-without-desktop; rm -f $ST/graphics.failed; fi
     exit 0 ;;

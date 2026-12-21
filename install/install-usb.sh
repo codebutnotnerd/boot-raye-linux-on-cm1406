@@ -1,7 +1,4 @@
 #!/bin/bash
-# Raye Linux (Ubuntu 26.04 ARM64, bureau Plasma Raye recompile) sur cle USB pour l'ASUS Chromebook CM1406.
-# A lancer depuis ChromeOS (Developer Mode), en root :  sudo bash install.sh
-# Reprend du projet CM1406 (Arch) : noyau ChromeOS re-signe, partitions, modules, firmware Wi-Fi.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -30,9 +27,7 @@ LOG="/var/tmp/raye-ubuntu-install.log"
 KERNEL_TMP_DIR=""
 USER_PASS=""
 WIFI_PASS=""
-# memes arguments noyau que le projet CM1406 (teste sur le materiel)
 CMDLINE='console= loglevel=7 init=/sbin/init root=PARTUUID=%U/PARTNROFF=1 rootwait rw noinitrd net.ifnames=0 lsm=capability,landlock,yama,bpf cpuidle.governor=teo irqchip.gicv3_pseudo_nmi=1'
-# cle de signature des images Ubuntu (Ubuntu CD Image Automatic Signing Key 2012 et 2018)
 UBUNTU_CD_FPRS=(843938DF228D22F7B3742BC0D94AA3F0EFE21092 C5986B4F1257FFA86632CBA746181433FBB75451)
 
 die()  { echo "[-] $*" >&2; exit 1; }
@@ -62,7 +57,6 @@ throttle_writeback() {
   echo 33554432 > /proc/sys/vm/dirty_bytes 2>/dev/null || true
 }
 
-# chroot isole (comme l'installateur Arch), avec le PATH complet d'Ubuntu (/usr/sbin pour useradd, dpkg...)
 in_chroot() {
   unshare --mount --pid --fork --propagation private bash -c '
     set -e
@@ -165,7 +159,6 @@ if [[ "${FORCE_BOARD:-0}" != 1 ]]; then
   [[ "$compat" == *google,tarkin* ]] || die "Ce n'est pas une carte google,tarkin (compatible : ${compat:-illisible}). FORCE_BOARD=1 pour forcer."
 fi
 
-# ---- choix de la cle ----
 if [[ -z "$DEV" ]]; then
   mapfile -t usb < <(tarkin_usb_disks)
   (( ${#usb[@]} >= 1 )) || die "Aucune cle USB detectee. Brancher la cle puis relancer."
@@ -199,14 +192,12 @@ part1="$(tarkin_part "$DEV" 1)"; part2="$(tarkin_part "$DEV" 2)"
 total_sectors="$(blockdev --getsz "$DEV")"
 (( total_sectors > 139264 + 10 * 2097152 )) || die "Cle trop petite : 10 Go minimum, 16 Go conseilles (Plasma + Raye pesent plusieurs Go)."
 
-# ---- paquets .deb de Raye ----
 find_debs() {
   local c f best="" bs=0 sz
   if [[ -n "$DEBS_SRC" ]]; then
     [[ -e "$DEBS_SRC" ]] || die "--debs : introuvable : $DEBS_SRC"
     return 0
   fi
-  # plusieurs zips possibles (essais successifs) : on prend le plus gros, c'est le plus complet
   for c in "$PWD" "$REPO_ROOT" /var/tmp /home/chronos/user/MyFiles/Downloads /home/chronos/user/Downloads "$HOME/MyFiles/Downloads"; do
     for f in "$c"/raye-arm64-debs*.zip; do
       [[ -f "$f" ]] || continue
@@ -227,7 +218,6 @@ prepare_debs() {
   else
     rm -rf "$DEBS_DIR"; mkdir -p "$DEBS_DIR"
     bsdtar -xf "$DEBS_SRC" -C "$DEBS_DIR"
-    # le zip peut contenir un sous-dossier
     if ! ls "$DEBS_DIR"/*.deb >/dev/null 2>&1; then
       local sub; sub="$(dirname "$(find "$DEBS_DIR" -name '*.deb' | head -n 1)")"
       [[ -n "$sub" && "$sub" != "." ]] && DEBS_DIR="$sub"
@@ -243,7 +233,6 @@ prepare_debs() {
   echo "   $n paquets .deb, $(du -sm "$DEBS_DIR" | awk '{print $1}') Mo"
 }
 
-# ---- image Ubuntu ----
 ARCHIVE=""
 verify_sums_gpg() {
   local sums="$1" sig="$2" gh fpr ks status ok=0
@@ -295,7 +284,6 @@ get_rootfs() {
 }
 CURL_OPTS=(--fail --location --show-error --connect-timeout 20 --retry 3 --retry-delay 3 --speed-time 45 --speed-limit 2000)
 
-# ---- mots de passe ----
 password_problem() {
   local p="$1" lower; lower="$(printf '%s' "$p" | tr '[:upper:]' '[:lower:]')"
   (( ${#p} >= 8 )) || { echo "8 caracteres minimum."; return 0; }
@@ -336,7 +324,6 @@ get_credentials() {
   (( ${#WIFI_PASS} >= 8 && ${#WIFI_PASS} <= 63 )) || die "Un mot de passe WPA2 fait 8 a 63 caracteres."
 }
 
-# =============================================================== preparation (rien d'efface avant la confirmation)
 find_debs
 echo "Cle cible        : $DEV  ($(( total_sectors / 2097152 )) Go)  $(cat "/sys/block/$name/device/model" 2>/dev/null | tr -s ' ')"
 echo "Noyau ChromeOS   : $part_kern ($KVER)"
@@ -371,7 +358,6 @@ get_rootfs
 save_sysctl
 throttle_writeback
 
-# ---- noyau ChromeOS re-signe (prepare avant d'ecrire quoi que ce soit) ----
 info "Re-signature du noyau ChromeOS avec les cles developpeur..."
 KERNEL_TMP_DIR="$(mktemp -d /var/tmp/raye-kernel.XXXXXX)"
 dd if="$part_kern" of="$KERNEL_TMP_DIR/stock.bin" bs=1M status=none
@@ -385,7 +371,6 @@ info "Activation du demarrage USB en mode developpeur..."
 tarkin_enable_usb_boot || die "crossystem n'a pas active le demarrage USB (voir la ligne au-dessus)."
 echo "   $(tarkin_usb_boot_state) dev_boot_signed_only=$(crossystem dev_boot_signed_only)"
 
-# ---- partitions ----
 settle() { command -v udevadm >/dev/null 2>&1 && udevadm settle 2>/dev/null || true; sleep 1; }
 unmount_all() {
   local p _
@@ -474,7 +459,6 @@ for blob in WIFI_MT7925_PATCH_MCU_1_1_hdr.bin WIFI_RAM_CODE_MT7925_1_1.bin BT_RA
   fi
 done
 
-# ---- apt / dpkg dans le chroot ----
 info "Configuration d'apt (Ubuntu $SUITE, $UBUNTU_MIRROR)..."
 rm -f "$MNT/etc/apt/sources.list" "$MNT/etc/apt/sources.list.d/"*.sources "$MNT/etc/apt/sources.list.d/"*.list
 cat > "$MNT/etc/apt/sources.list.d/ubuntu.sources" <<EOF
@@ -485,7 +469,6 @@ Components: main restricted universe multiverse
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 EOF
 [[ -f "$MNT/usr/share/keyrings/ubuntu-archive-keyring.gpg" ]] || die "ubuntu-archive-keyring.gpg absent de l'image."
-# pas d'initramfs (le noyau ChromeOS demarre sans) ni de demarrage de services dans le chroot
 mkdir -p "$MNT/etc/initramfs-tools"
 echo 'update_initramfs=no' > "$MNT/etc/initramfs-tools/update-initramfs.conf"
 printf '#!/bin/sh\nexit 101\n' > "$MNT/usr/sbin/policy-rc.d"; chmod 755 "$MNT/usr/sbin/policy-rc.d"
@@ -509,7 +492,6 @@ sync
   || die "Un des paquets de base n'est pas installe (cage, foot, sudo ou NetworkManager)."
 [[ -e "$MNT/usr/sbin/seatd" || -e "$MNT/usr/bin/seatd" ]] || die "seatd n'est pas installe."
 
-# langue, fuseau, machine-id (evite la question interactive de systemd au premier demarrage)
 sed -i "s/^# *\($LOCALE UTF-8\)/\1/" "$MNT/etc/locale.gen" 2>/dev/null || true
 grep -q "^$LOCALE UTF-8" "$MNT/etc/locale.gen" 2>/dev/null || echo "$LOCALE UTF-8" >> "$MNT/etc/locale.gen"
 in_chroot locale-gen || warn "locale-gen a echoue : la langue restera C.UTF-8."
@@ -527,7 +509,6 @@ Section "InputClass"
 EndSection
 EOF
 
-# utilisateur, groupes, sudo
 info "Utilisateur $USERNAME..."
 for g in video input render audio seat sudo; do
   in_chroot getent group "$g" >/dev/null 2>&1 || in_chroot groupadd -r "$g" 2>/dev/null || true
@@ -542,7 +523,6 @@ in_chroot visudo -c >/dev/null 2>&1 || die "sudoers invalide dans l'image."
 in_chroot passwd -l root >/dev/null 2>&1 || die "Verrouillage du compte root impossible."
 echo "   $USERNAME est dans le groupe sudo ; le compte root est verrouille."
 
-# depot local des paquets Raye
 info "Depot local des paquets Raye..."
 mkdir -p "$MNT/var/lib/raye-arm64/debs"
 cp "$DEBS_DIR"/*.deb "$MNT/var/lib/raye-arm64/debs/"
@@ -551,7 +531,6 @@ in_chroot /bin/sh -c 'cd /var/lib/raye-arm64/debs && dpkg-scanpackages --multive
 [[ -s "$MNT/var/lib/raye-arm64/debs/Packages.gz" ]] || die "Index du depot local vide."
 sync
 
-# Wi-Fi (NetworkManager, fichier root 0600)
 if [[ -n "$WIFI_SSID" ]]; then
   info "Wi-Fi '$WIFI_SSID'..."
   ssid_bytes="$(printf '%s' "$WIFI_SSID" | od -An -tu1 -v | tr -s ' \n' ';' | sed 's/^;//')"
@@ -585,7 +564,6 @@ EOF
   WIFI_PASS=""
 fi
 
-# premier demarrage
 cat > "$MNT/etc/raye-arm64/firstboot.conf" <<EOF
 RAYE_USER=$USERNAME
 RAYE_SESSION=$SESSION
@@ -594,7 +572,6 @@ EOF
 date -u +%FT%TZ > "$MNT/var/lib/raye-arm64/firstboot.pending"
 rm -f "$MNT/var/lib/raye-arm64/firstboot.done" "$MNT/var/lib/raye-arm64/firstboot.failed"
 
-# services actives par liens (pas de systemd dans le chroot)
 WANTS="$MNT/etc/systemd/system/multi-user.target.wants"
 mkdir -p "$WANTS"
 enable_unit() {
@@ -612,7 +589,6 @@ mkdir -p "$MNT/etc/systemd/system/network-online.target.wants"
   && ln -sfn /usr/lib/systemd/system/NetworkManager-wait-online.service "$MNT/etc/systemd/system/network-online.target.wants/NetworkManager-wait-online.service"
 ln -sfn /usr/lib/systemd/system/multi-user.target "$MNT/etc/systemd/system/default.target"
 
-# nettoyage du chroot
 rm -f "$MNT/usr/sbin/policy-rc.d"
 rm -f "$MNT/etc/resolv.conf"
 (( resolv_saved == 0 )) || rm -f "$MNT/etc/resolv.conf.orig"
@@ -621,7 +597,6 @@ in_chroot apt-get clean || true
 restore_sysctl; throttle_writeback
 sync
 
-# ---- noyau signe ----
 info "Ecriture du noyau signe sur $part1..."
 dd if="$KERNEL_TMP_DIR/kernel.bin" of="$part1" bs=1M conv=fsync status=progress
 sync
