@@ -32,7 +32,7 @@ Requirements: a CM1406 in Developer Mode, a USB drive (16 GB recommended), Wi-Fi
 
 - The GPU accelerates KWin. Plasmashell and applications use the CPU.
 - The prebuilt image and `gpuapp` have not yet been validated on the hardware.
-- Installation on internal storage is not supported.
+- Internal storage installation is experimental.
 
 ## How it works
 
@@ -47,3 +47,7 @@ The EGL shim, RELR fix, and WSI fix are adapted from [zoan37/lenovo-slim3-chrome
 WSI layer: [Mesa vulkan-wsi-layer](https://gitlab.freedesktop.org/mesa/vulkan-wsi-layer) (MIT, Arm Limited and contributors).
 
 See `LICENSE` for this repository's license.
+
+## Install on internal storage (experimental, not tested on hardware)
+
+From the Raye stick: `sudo raye-to-internal --dry-run`, then `sudo raye-to-internal`. This erases ChromeOS. Keep a ChromeOS recovery drive.

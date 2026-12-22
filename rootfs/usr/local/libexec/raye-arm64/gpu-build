@@ -1,15 +1,11 @@
 #!/bin/bash
-# raye-gpu : KWin (Plasma) sur le Mali-G57 avec le libmali de ChromeOS (CM1406). EXPERIMENTAL.
-# Shim EGL et correctif RELR adaptés de github.com/zoan37/lenovo-slim3-chromebook-omarchy
-# (MIT License, Copyright (c) 2026 zoan37).
-# Appelé par : sudo raye-gpu install
 set -euo pipefail
 D=/opt/raye-gpu
 die(){ echo "[-] $*" >&2; exit 1; }
 
 install_gpu(){
-  [[ $EUID -eq 0 ]] || die "lancer avec sudo"
-  [[ $(uname -m) == aarch64 ]] || die "à lancer sur la clé (ARM64)"
+  [[ $EUID -eq 0 ]] || die "run with sudo"
+  [[ $(uname -m) == aarch64 ]] || die "run this on the Raye system (ARM64)"
   [[ -f /var/lib/raye-arm64/prebuilt ]] || apt-get update
   [[ -f /var/lib/raye-arm64/prebuilt ]] || apt-get install -y gcc libc6-dev libegl-dev libgles-dev libgbm-dev libdrm-dev python3-venv libc++1 libc++abi1 libcap2-bin
   mkdir -p $D/lib $D/bin $D/src
@@ -22,14 +18,16 @@ install_gpu(){
       root=$p
       [[ -d $m/lib/modules/$(uname -r) ]] && break
     fi
-    umount $m
+    mountpoint -q $m && umount $m
   done
-  [[ -n $root ]] || die "libmali introuvable sur la mémoire interne"
-  mountpoint -q $m || mount -o ro,noload "$root" $m
-  echo "== ChromeOS lu sur $root (lecture seule)"
-  cp $m/usr/lib64/libmali.so.0.54.1 $D/src/
-
-  rm -f $D/lib/* # ne jamais reecrire une bibliotheque en cours d'utilisation
+  if [[ -n $root ]]; then
+    mountpoint -q $m || mount -o ro,noload "$root" $m
+    echo "== ChromeOS read from $root (read-only)"
+    cp $m/usr/lib64/libmali.so.0.54.1 $D/src/
+  elif [[ ! -f $D/src/libmali.so.0.54.1 ]]; then
+    die "libmali not found (no ChromeOS on internal storage and no saved copy)"
+  fi
+  rm -f $D/lib/*
   python3 -m venv $D/venv
   $D/venv/bin/pip install -q lief
   cat > $D/src/relr.py <<'PY'
@@ -60,19 +58,18 @@ PY
   ln -sf libmali.so.0.54.1 $D/lib/libmali.so
   ln -sf libmali.so.0.54.1 $D/lib/libGLESv2.so.2
 
-  # dépendances absentes d'Ubuntu : reprises de ChromeOS
   local round miss l src
   for round in 1 2 3; do
     miss=$(LD_LIBRARY_PATH=$D/lib ldd $D/lib/libmali.so.0.54.1 | awk '/not found/{print $1}' | sort -u)
     [[ -n $miss ]] || break
     for l in $miss; do
-      src=$(ls $m/usr/lib64/$l $m/lib64/$l 2>/dev/null | head -1 || true)
-      [[ -n $src ]] || die "dépendance introuvable : $l"
-      cp -L "$src" $D/src/$l
+      src=$(ls $D/src/$l $m/usr/lib64/$l $m/lib64/$l 2>/dev/null | head -1 || true)
+      [[ -n $src ]] || die "dependency not found: $l"
+      [[ $src == "$D/src/$l" ]] || cp -L "$src" $D/src/$l
       $D/venv/bin/python $D/src/relr.py $D/src/$l $D/lib/$l
     done
   done
-  umount $m
+  mountpoint -q $m && umount $m
 
   cat > $D/src/shim.c <<'C'
 #define _GNU_SOURCE
@@ -93,7 +90,7 @@ static EGLDeviceEXT FAKE = (EGLDeviceEXT)(void *)0x51a1c0de;
 __attribute__((constructor)) static void init(void){
   char e[512] = {0};
   if (readlink("/proc/self/exe", e, sizeof e - 1) > 0 && strstr(e, "/kwin_wayland"))
-    unsetenv("LD_LIBRARY_PATH"); /* les programmes lancés par KWin gardent Mesa */
+    unsetenv("LD_LIBRARY_PATH");
 }
 static EGLDisplay def(void){ REAL(eglGetDisplay); return r ? r(EGL_DEFAULT_DISPLAY) : EGL_NO_DISPLAY; }
 EXPORT const char *eglQueryString(EGLDisplay d, EGLint n){
@@ -138,7 +135,6 @@ C
   gcc -O2 -shared -fPIC -Wl,-soname,libEGL.so.1 -o $D/lib/libEGL.so.1 $D/src/shim.c \
     -Wl,--no-as-needed -L$D/lib -lmali -ldl -Wl,--allow-shlib-undefined
 
-  # test du chemin utilisé par KWin : GBM -> dma-buf -> EGLImage -> FBO
   cat > $D/src/test.c <<'C'
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -148,9 +144,9 @@ C
 #include <fcntl.h>
 #include <stdio.h>
 #include <unistd.h>
-#define CHECK(c, m) do{ if(!(c)){ printf("ECHEC : %s (egl 0x%x)\n", m, eglGetError()); return 1; } printf("ok : %s\n", m);}while(0)
+#define CHECK(c, m) do{ if(!(c)){ printf("FAILED: %s (egl 0x%x)\n", m, eglGetError()); return 1; } printf("ok : %s\n", m);}while(0)
 int main(void){
-  int fd = open("/dev/dri/card0", O_RDWR); CHECK(fd >= 0, "ouvrir card0");
+  int fd = open("/dev/dri/card0", O_RDWR); CHECK(fd >= 0, "open card0");
   struct gbm_device *g = gbm_create_device(fd); CHECK(g, "gbm");
   PFNEGLGETPLATFORMDISPLAYEXTPROC gp = (void*)eglGetProcAddress("eglGetPlatformDisplayEXT");
   EGLDisplay d = gp(EGL_PLATFORM_GBM_KHR, g, NULL); CHECK(eglInitialize(d, NULL, NULL), "eglInitialize");
@@ -159,10 +155,10 @@ int main(void){
   CHECK(eglChooseConfig(d, ca, &c, 1, &n) && n, "config");
   EGLint xa[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
   EGLContext x = eglCreateContext(d, c, EGL_NO_CONTEXT, xa);
-  CHECK(x && eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, x), "contexte surfaceless");
+  CHECK(x && eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, x), "surfaceless context");
   printf("GPU : %s / %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
   struct gbm_bo *b = gbm_bo_create(g, 256, 256, GBM_FORMAT_XRGB8888, GBM_BO_USE_RENDERING | GBM_BO_USE_SCANOUT);
-  CHECK(b, "tampon GBM");
+  CHECK(b, "GBM buffer");
   EGLint ia[] = {EGL_WIDTH, 256, EGL_HEIGHT, 256, EGL_LINUX_DRM_FOURCC_EXT, GBM_FORMAT_XRGB8888,
     EGL_DMA_BUF_PLANE0_FD_EXT, gbm_bo_get_fd(b), EGL_DMA_BUF_PLANE0_OFFSET_EXT, 0,
     EGL_DMA_BUF_PLANE0_PITCH_EXT, (EGLint)gbm_bo_get_stride(b), EGL_NONE};
@@ -175,8 +171,8 @@ int main(void){
   CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE, "framebuffer");
   glClearColor(1, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); unsigned char p[4] = {0};
   glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, p);
-  CHECK(p[0] == 255 && !p[1], "rendu verifie");
-  puts("TEST REUSSI"); return 0;
+  CHECK(p[0] == 255 && !p[1], "rendering checked");
+  puts("TEST PASSED"); return 0;
 }
 C
   gcc -O2 -o $D/bin/gpu-test $D/src/test.c -I/usr/include/libdrm -lEGL -lGLESv2 -lgbm
@@ -184,7 +180,6 @@ C
   chmod -R a+rX $D
   echo 'KERNEL=="mali0", GROUP="video", MODE="0666"' > /etc/udev/rules.d/90-raye-mali.rules
   chmod 666 /dev/mali0
-  # avec des capacités de fichier, KWin ignorerait LD_LIBRARY_PATH
   setcap -r /usr/bin/kwin_wayland 2>/dev/null || true
 }
 install_gpu

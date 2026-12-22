@@ -3,16 +3,16 @@ set -u
 ST=/var/lib/raye-arm64
 case "${1:-}" in
   firstboot-retry)
-    [[ $EUID -eq 0 ]] || { echo "Lancer avec sudo." >&2; exit 1; }
+    [[ $EUID -eq 0 ]] || { echo "Run with sudo." >&2; exit 1; }
     rm -f $ST/firstboot.failed $ST/firstboot.reason $ST/firstboot.attempts $ST/firstboot.done
     touch $ST/firstboot.pending
     systemctl enable raye-firstboot.service >/dev/null 2>&1
     systemctl enable raye-terminal.service >/dev/null 2>&1
     systemctl set-default multi-user.target >/dev/null 2>&1
-    echo "Nouvel essai au prochain demarrage : sudo reboot" ;;
+    echo "Will retry at next boot: sudo reboot" ;;
   log) tail -n 80 /var/log/raye-arm64-firstboot.log ;;
   diag)
-    echo "== noyau"; uname -r; echo "== ecrans DRM"; ls /dev/dri 2>/dev/null; for c in /sys/class/drm/card[0-9]; do echo "$c -> $(readlink -f $c/device/driver 2>/dev/null)"; done
+    echo "== kernel"; uname -r; echo "== DRM displays"; ls /dev/dri 2>/dev/null; for c in /sys/class/drm/card[0-9]; do echo "$c -> $(readlink -f $c/device/driver 2>/dev/null)"; done
     echo "== sessions"; ls /usr/share/wayland-sessions 2>/dev/null
     echo "== sddm"; systemctl status sddm --no-pager 2>&1 | tail -15
     echo "== sessions logind"; loginctl list-sessions 2>&1 | head

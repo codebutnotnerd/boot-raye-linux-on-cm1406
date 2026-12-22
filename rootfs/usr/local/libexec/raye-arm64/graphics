@@ -7,7 +7,7 @@ case "${1:-}" in
     n=$(( $(cat $ST/boots-without-desktop 2>/dev/null || echo 0) + 1 ))
     echo "$n" > $ST/boots-without-desktop
     if (( n > 3 )) || [[ -f $ST/force-terminal ]]; then
-      echo "raye: $n demarrages sans bureau confirme : SDDM saute, terminal a l'ecran" | systemd-cat -t raye-graphics -p warning
+      echo "raye: $n boots without a confirmed desktop: SDDM skipped, terminal on screen" | systemd-cat -t raye-graphics -p warning
       touch $ST/graphics.failed
       systemctl start --no-block raye-terminal.service
       exit 1
@@ -16,7 +16,7 @@ case "${1:-}" in
   watch)
     for i in $(seq 1 90); do alive && break; sleep 2; done
     if ! alive; then
-      { echo "== $(date -u +%FT%TZ) aucun compositeur apres 3 min"; journalctl -b -u sddm --no-pager | tail -150; } > /var/log/raye-graphics-failure.log 2>&1
+      { echo "== $(date -u +%FT%TZ) no compositor after 3 min"; journalctl -b -u sddm --no-pager | tail -150; } > /var/log/raye-graphics-failure.log 2>&1
       touch $ST/graphics.failed
       systemctl start --no-block raye-terminal.service
       exit 0

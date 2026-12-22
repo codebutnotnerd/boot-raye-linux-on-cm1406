@@ -4,7 +4,7 @@ ST=/var/lib/raye-arm64
 LOG=/var/log/raye-arm64-firstboot.log
 exec >>"$LOG" 2>&1
 export DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 NEEDRESTART_MODE=l
-echo "== $(date -u +%FT%TZ) premier demarrage : debut"
+echo "== $(date -u +%FT%TZ) first boot: start"
 RAYE_USER=raye; RAYE_SESSION=plasma; RAYE_AUTOLOGIN=1
 [[ -f /etc/raye-arm64/firstboot.conf ]] && . /etc/raye-arm64/firstboot.conf
 
@@ -13,18 +13,18 @@ fail() { echo "[-] $*"; echo "$*" > $ST/firstboot.reason; touch $ST/firstboot.fa
 n=$(( $(cat $ST/firstboot.attempts 2>/dev/null || echo 0) + 1 )); echo "$n" > $ST/firstboot.attempts
 (( n <= 3 )) || fail "3 essais sans succes"
 
-if [[ ! -f $ST/prebuilt ]]; then # image prete : rien a telecharger
-echo "== attente du reseau"
+if [[ ! -f $ST/prebuilt ]]; then
+echo "== waiting for the network"
 ok=0
 for i in $(seq 1 90); do
   if (( i % 6 == 0 )) && ping -c1 -W3 1.1.1.1 >/dev/null 2>&1 && ! getent hosts ports.ubuntu.com >/dev/null; then
-    echo "[!] DNS en panne : passage sur 1.1.1.1 / 9.9.9.9"
+    echo "[!] DNS broken: switching to 1.1.1.1 / 9.9.9.9"
     rm -f /etc/resolv.conf; printf 'nameserver 1.1.1.1\nnameserver 9.9.9.9\n' > /etc/resolv.conf
   fi
   if curl -fsS -m 8 -o /dev/null http://ports.ubuntu.com/ubuntu-ports/dists/resolute/Release; then ok=1; break; fi
   sleep 5
 done
-(( ok )) || fail "pas de reseau (Wi-Fi : nmtui, puis sudo raye-arm64 firstboot-retry)"
+(( ok )) || fail "no network (Wi-Fi: nmtui, then sudo raye-arm64 firstboot-retry)"
 
 echo 0 > /proc/sys/kernel/hung_task_panic 2>/dev/null || true
 echo 8388608 > /proc/sys/vm/dirty_background_bytes 2>/dev/null || true
@@ -41,22 +41,22 @@ bulk_or_each() {
   local label="$1"; shift
   local p avail=()
   for p in "$@"; do
-    if apt-cache show "$p" >/dev/null 2>&1; then avail+=("$p"); else echo "[!] $p : introuvable (ignore)"; fi
+    if apt-cache show "$p" >/dev/null 2>&1; then avail+=("$p"); else echo "[!] $p: not found (skipped)"; fi
   done
   (( ${#avail[@]} )) || return 0
   echo "== $label : ${avail[*]}"
   if ! "${APT[@]}" "${avail[@]}"; then
-    echo "[!] $label : echec groupe, essai paquet par paquet"
+    echo "[!] $label: group install failed, trying one by one"
     dpkg --configure -a || true
-    for p in "${avail[@]}"; do "${APT[@]}" "$p" || echo "[!] $p : echec (ignore)"; done
+    for p in "${avail[@]}"; do "${APT[@]}" "$p" || echo "[!] $p: failed (skipped)"; done
   fi
 }
 
-bulk_or_each "bureau Plasma Raye" sddm plasma-workspace plasma-desktop plasma-session-wayland kwin-wayland \
+bulk_or_each "Raye Plasma desktop" sddm plasma-workspace plasma-desktop plasma-session-wayland kwin-wayland \
   raye-plasma-standard raye-theme raye-shell raye-style raye-icon-theme raye-cursor-theme raye-sound-theme \
   raye-polkit-agent sddm-theme-raye plymouth-theme-raye raye-app-identity raye-release
 for p in sddm plasma-workspace plasma-desktop raye-shell raye-theme; do
-  dpkg -s "$p" 2>/dev/null | grep -q '^Status: install ok installed' || fail "paquet essentiel non installe : $p (voir $LOG)"
+  dpkg -s "$p" 2>/dev/null | grep -q '^Status: install ok installed' || fail "essential package not installed: $p (see $LOG)"
 done
 
 bulk_or_each "session Raye Hyprland" raye-hyprland
@@ -104,17 +104,17 @@ systemctl enable raye-graphics-watchdog.service
 rm -f /usr/sbin/policy-rc.d
 if command -v plymouth-set-default-theme >/dev/null 2>&1; then :; fi
 
-[[ -f $ST/prebuilt ]] || bulk_or_each "langue" "language-pack-${RAYE_LANG:-fr}" "language-pack-kde-${RAYE_LANG:-fr}"
+[[ -f $ST/prebuilt ]] || bulk_or_each "language" "language-pack-${RAYE_LANG:-fr}" "language-pack-kde-${RAYE_LANG:-fr}"
 
 echo "== acceleration GPU (experimental)"
 if timeout 1200 /usr/local/bin/raye-gpu install && /usr/local/bin/raye-gpu on; then
-  echo "[+] KWin utilisera le Mali-G57"
+  echo "[+] KWin will use the Mali-G57"
 else
-  echo "[!] GPU non active (bureau en rendu CPU). Reessayer : sudo raye-gpu install && sudo raye-gpu on"
+  echo "[!] GPU not enabled (desktop on CPU rendering). Retry: sudo raye-gpu install && sudo raye-gpu on"
 fi
 
 touch $ST/firstboot.done; rm -f $ST/firstboot.pending $ST/firstboot.failed
-echo "== $(date -u +%FT%TZ) premier demarrage : termine, redemarrage"
+echo "== $(date -u +%FT%TZ) first boot: done, restarting"
 sync
 sleep 5
 systemctl reboot

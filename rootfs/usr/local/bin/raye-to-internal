@@ -1,0 +1,163 @@
+#!/bin/bash
+set -euo pipefail
+
+DST=/dev/mmcblk0
+MNT=/mnt/raye-internal
+LOG=/var/log/raye-to-internal.log
+DRY=0
+
+die()  { echo "[-] $*" >&2; exit 1; }
+info() { echo "== $*"; }
+
+case "${1:-}" in
+  --dry-run) DRY=1 ;;
+  "") ;;
+  *) die "usage: sudo raye-to-internal [--dry-run]" ;;
+esac
+[[ $EUID -eq 0 ]] || die "run with sudo"
+exec > >(tee -a "$LOG") 2>&1
+
+[[ $(uname -m) == aarch64 && -d /var/lib/raye-arm64 ]] || die "run this from the Raye USB stick"
+compat=$(tr '\0' ' ' < /proc/device-tree/compatible 2>/dev/null || true)
+[[ $compat == *google,tarkin* ]] || die "this is not a CM1406 (google,tarkin)"
+[[ -f /var/lib/raye-arm64/firstboot.done ]] || die "Raye first boot is not finished"
+grep -qE '^[^#[:space:]]+[[:space:]]+/[[:space:]]' /etc/fstab || die "no root entry in /etc/fstab"
+[[ -d /lib/modules/$(uname -r) ]] || die "kernel modules missing for $(uname -r)"
+
+rootsys=$(readlink -f "/sys/dev/block/$(mountpoint -d /)")
+SRC=/dev/$(basename "$(dirname "$rootsys")")
+[[ $rootsys == */usb* && -b $SRC ]] || die "Raye is not running from a USB drive"
+SRC_KERN=${SRC}1
+[[ $SRC == *[0-9] ]] && SRC_KERN=${SRC}p1
+[[ -b $SRC_KERN ]] || die "kernel partition of the stick not found"
+[[ $(head -c 8 "$SRC_KERN") == CHROMEOS ]] || die "$SRC_KERN does not hold a signed kernel"
+(( $(blockdev --getsz "$SRC_KERN") == 131072 )) || die "unexpected size of $SRC_KERN"
+
+[[ -b $DST ]] || die "$DST not found"
+[[ $(cat /sys/block/mmcblk0/device/type) == MMC ]] || die "$DST is not the internal eMMC"
+dst_sectors=$(blockdev --getsz "$DST")
+root_size=$(( dst_sectors - 139264 - 2048 ))
+used=$(df -B1 --output=used / | tail -n 1)
+(( used + 4 * 1024 * 1024 * 1024 < root_size * 512 )) || die "internal storage too small"
+
+if [[ ! -f /opt/raye-gpu/src/libmali.so.0.54.1 || ! -e /opt/raye-gpu/lib/libEGL.so.1 ]]; then
+  [[ ${NO_GPU:-0} == 1 ]] || die "GPU files missing. Run 'sudo raye-gpu install' first: libmali only exists in ChromeOS (NO_GPU=1 to give up the GPU)"
+fi
+
+recovery=""
+for d in /sys/block/sd*; do
+  [[ -e $d ]] || continue
+  dev=/dev/$(basename "$d")
+  [[ $dev == "$SRC" ]] && continue
+  labels=$(lsblk -nro PARTLABEL "$dev" 2>/dev/null || true)
+  if grep -qx ROOT-A <<<"$labels" && grep -qx KERN-A <<<"$labels"; then recovery=$dev; fi
+done
+
+echo "Raye stick (source) : $SRC"
+echo "Internal storage    : $DST ($(( dst_sectors / 2097152 )) GiB) - WILL BE ERASED"
+echo "To copy             : $(( used / 1073741824 )) GiB"
+echo "Recovery drive      : ${recovery:-not detected}"
+
+if (( DRY )); then
+  command -v cgpt >/dev/null && command -v rsync >/dev/null || echo "[!] cgpt/rsync will be installed (Wi-Fi needed)"
+  echo "[+] dry run: checks passed, nothing was changed."
+  exit 0
+fi
+
+[[ -t 0 ]] || die "interactive terminal required"
+if ! command -v cgpt >/dev/null || ! command -v rsync >/dev/null; then
+  info "Installing cgpt and rsync (Wi-Fi needed)"
+  apt-get update
+  apt-get install -y cgpt rsync || die "could not install cgpt and rsync; nothing was changed"
+fi
+if [[ -z $recovery ]]; then
+  echo "[!] No ChromeOS recovery drive detected. It is the only way back to ChromeOS."
+  read -r -p "Type I HAVE A RECOVERY DRIVE to continue: " a
+  [[ $a == "I HAVE A RECOVERY DRIVE" ]] || die "cancelled, nothing was changed"
+fi
+echo
+echo "!!! ChromeOS and ALL files on the internal storage will be erased."
+read -r -p "Type ERASE CHROMEOS to continue: " a
+[[ $a == "ERASE CHROMEOS" ]] || die "cancelled, nothing was changed"
+
+cleanup() {
+  local rc=$?
+  mountpoint -q "$MNT" && umount "$MNT" || true
+  if (( rc != 0 )); then
+    echo "[-] Stopped (code $rc). Log: $LOG" >&2
+    echo "    The Raye stick still boots (Ctrl+U). Run the script again, or recover ChromeOS." >&2
+  fi
+}
+trap cleanup EXIT
+
+release_disk() {
+  local p h
+  command -v vgchange >/dev/null && vgchange -an >/dev/null 2>&1 || true
+  for p in "$DST"p*; do
+    [[ -b $p ]] || continue
+    swapoff "$p" 2>/dev/null || true
+    while findmnt -rn -S "$p" >/dev/null; do umount "$p" || die "cannot unmount $p"; done
+    for h in /sys/class/block/"${p##*/}"/holders/*; do
+      [[ -e $h/dm/name ]] && { dmsetup remove "$(cat "$h/dm/name")" || die "$p is in use"; }
+    done
+  done
+  return 0
+}
+
+info "Releasing the internal storage"
+release_disk
+
+info "Creating the new partition table"
+cgpt show "$DST" > /var/lib/raye-arm64/internal-table-before.txt 2>/dev/null || true
+cgpt create "$DST"
+cgpt boot -p "$DST"
+cgpt add -i 1 -t kernel -b 8192 -s 131072 -l KERN-A -S 0 -T 0 -P 0 "$DST"
+cgpt add -i 2 -t data -b 139264 -s "$root_size" -l RAYE "$DST"
+sync
+ok=0
+for _ in 1 2 3 4 5; do
+  blockdev --rereadpt "$DST" 2>/dev/null || partx -u "$DST" 2>/dev/null || true
+  udevadm settle
+  if [[ -b ${DST}p2 && ! -e ${DST}p3 ]] && (( $(blockdev --getsz "${DST}p2") == root_size )); then ok=1; break; fi
+  release_disk
+  sleep 2
+done
+(( ok )) || die "the old partition table is still active: reboot on the stick and run again"
+
+info "Formatting"
+mkfs.ext4 -F -L RAYE "${DST}p2"
+mkdir -p "$MNT"
+mount "${DST}p2" "$MNT"
+
+info "Copying Raye (close your applications, do not power off)"
+rc=0
+rsync -aAXHx --numeric-ids --info=progress2 \
+  --exclude='/tmp/*' --exclude='/var/tmp/*' --exclude='/mnt/*' --exclude='/media/*' \
+  --exclude='/swapfile' --exclude='/var/lib/raye-gpu/trying' \
+  --exclude='/var/cache/apt/archives/*.deb' \
+  / "$MNT/" || rc=$?
+(( rc == 0 || rc == 24 )) || die "copy failed (rsync $rc)"
+
+uuid=$(blkid -s PARTUUID -o value "${DST}p2")
+[[ -n $uuid ]] || die "cannot read the PARTUUID"
+sed -i -E "s|^[^#[:space:]]+([[:space:]]+/[[:space:]])|PARTUUID=$uuid\1|" "$MNT/etc/fstab"
+grep -q "^PARTUUID=$uuid " "$MNT/etc/fstab" || die "fstab was not updated"
+[[ -e $MNT/sbin/init && -d $MNT/lib/modules/$(uname -r) ]] || die "the copy is incomplete"
+sync
+umount "$MNT"
+
+info "Copying the signed kernel"
+dd if="$SRC_KERN" of="${DST}p1" bs=1M conv=fsync status=none
+blockdev --flushbufs "${DST}p1"
+cmp "$SRC_KERN" "${DST}p1" || die "the kernel read back differs"
+cgpt add -i 1 -S 1 -T 1 -P 15 "$DST"
+sync
+
+cat <<MSG
+
+[+] Raye is installed on the internal storage.
+  1. Power off (sudo poweroff) and UNPLUG the USB drives.
+  2. Power on; on "OS verification is OFF" press Ctrl+D.
+  3. Never turn OS verification back on (space bar): Raye would stop booting.
+Keep the Raye stick as a rescue system and keep a ChromeOS recovery drive.
+MSG

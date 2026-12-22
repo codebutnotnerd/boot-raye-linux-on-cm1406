@@ -1,7 +1,6 @@
 #!/bin/bash
-# gpuapp <programme> : lance un programme Wayland sur le Mali-G57 (Mesa Zink). Experimental.
 V=/opt/raye-gpu/vulkan
-[[ -e $V/layer/libVkLayer_window_system_integration.so ]] || { echo "lancer d'abord : sudo raye-gpu apps" >&2; exit 1; }
+[[ -e $V/layer/libVkLayer_window_system_integration.so ]] || { echo "run first: sudo raye-gpu apps" >&2; exit 1; }
 E=(env -u LIBGL_ALWAYS_SOFTWARE -u QT_QUICK_BACKEND VK_DRIVER_FILES=$V/mali_icd.json VK_ADD_IMPLICIT_LAYER_PATH=$V/layer
    MESA_LOADER_DRIVER_OVERRIDE=zink)
 case "${1:-}" in

@@ -1,9 +1,7 @@
 #!/bin/bash
-# Construit l'image Raye prete a demarrer. A lancer en root sur Ubuntu ARM64.
-# Usage : build-image.sh <dossier-des-debs> <sortie.tar.gz>
 set -euo pipefail
 R="$(cd "$(dirname "$0")/.." && pwd)"; DEBS=$(readlink -f "$1"); OUT=$(readlink -f "$2")
-[[ $EUID -eq 0 && $(uname -m) == aarch64 ]] || { echo "root sur ARM64 requis" >&2; exit 1; }
+[[ $EUID -eq 0 && $(uname -m) == aarch64 ]] || { echo "root on ARM64 required" >&2; exit 1; }
 BASE=https://cdimage.ubuntu.com/ubuntu-base/releases/26.04/release
 W=$(mktemp -d); M=$W/root; mkdir -p $M
 trap 'for d in dev/pts dev sys proc; do umount -l $M/$d 2>/dev/null || true; done; rm -rf "$W"' EXIT
@@ -37,7 +35,7 @@ chmod 755 $M/usr/local/bin/* $M/usr/local/libexec/raye-arm64/*
 mkdir -p $M/var/lib/raye-arm64/debs; cp $DEBS/*.deb $M/var/lib/raye-arm64/debs/
 run sh -c 'cd /var/lib/raye-arm64/debs && dpkg-scanpackages --multiversion . /dev/null > Packages && gzip -9kf Packages'
 run env RAYE_BUILD=1 /usr/local/libexec/raye-arm64/firstboot || { cat $M/var/log/raye-arm64-firstboot.log; exit 1; }
-for p in plasma-workspace raye-shell sddm; do run dpkg -s $p >/dev/null || { echo "manque : $p"; exit 1; }; done
+for p in plasma-workspace raye-shell sddm; do run dpkg -s $p >/dev/null || { echo "missing: $p"; exit 1; }; done
 date -u +%FT%TZ > $M/var/lib/raye-arm64/prebuilt
 rm -f $M/usr/sbin/policy-rc.d $M/var/lib/raye-arm64/firstboot.{attempts,failed,reason} $M/var/log/raye-arm64-firstboot.log $M/etc/machine-id
 run apt-get clean

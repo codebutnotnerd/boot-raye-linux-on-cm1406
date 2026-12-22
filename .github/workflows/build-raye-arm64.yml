@@ -9,7 +9,7 @@ jobs:
       options: --privileged
     steps:
       - uses: actions/checkout@v4
-      - name: Paquets deja compiles (run precedent)
+      - name: Previously built packages (last run)
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:

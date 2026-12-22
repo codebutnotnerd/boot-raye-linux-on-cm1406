@@ -4,7 +4,7 @@ ST=/var/lib/raye-arm64
 CONF=/etc/sddm.conf.d/20-raye-session.conf
 [[ -f /etc/raye-arm64/firstboot.conf ]] && . /etc/raye-arm64/firstboot.conf
 RAYE_USER="${RAYE_USER:-raye}"
-need_root() { [[ $EUID -eq 0 ]] || { echo "Lancer avec sudo." >&2; exit 1; }; }
+need_root() { [[ $EUID -eq 0 ]] || { echo "Run with sudo." >&2; exit 1; }; }
 sessions() { ls /usr/share/wayland-sessions 2>/dev/null | sed 's/\.desktop$//' | tr '\n' ' '; }
 set_session() {
   local want="$1" f=""
@@ -12,33 +12,33 @@ set_session() {
     plasma)   f="$(cd /usr/share/wayland-sessions && ls plasma.desktop plasmawayland.desktop 2>/dev/null | head -1)" ;;
     hyprland) f="$(cd /usr/share/wayland-sessions && ls raye-hyprland.desktop 2>/dev/null | head -1)" ;;
   esac
-  [[ -n "$f" ]] || { echo "Session $want introuvable. Sessions presentes : $(sessions)" >&2; exit 1; }
+  [[ -n "$f" ]] || { echo "Session $want not found. Available sessions: $(sessions)" >&2; exit 1; }
   mkdir -p /etc/sddm.conf.d
   printf '[Autologin]\nUser=%s\nSession=%s\nRelogin=false\n' "$RAYE_USER" "$f" > "$CONF"
   rm -f $ST/force-terminal $ST/graphics.failed; echo 0 > $ST/boots-without-desktop
   systemctl disable raye-terminal.service >/dev/null 2>&1
   systemctl enable sddm.service >/dev/null 2>&1
-  echo "Session $want ($f) choisie. Redemarrer : sudo reboot"
+  echo "Session $want ($f) selected. Restart: sudo reboot"
 }
 case "${1:-status}" in
   plasma|hyprland) need_root; set_session "$1" ;;
   login)    need_root; rm -f "$CONF"; rm -f $ST/force-terminal; systemctl enable sddm.service >/dev/null 2>&1
-            echo "Ecran de connexion sans connexion automatique : le menu Session propose Plasma et Raye (Hyprland). Redemarrer : sudo reboot" ;;
+            echo "Login screen without autologin: the Session menu offers Plasma and Raye (Hyprland). Restart: sudo reboot" ;;
   terminal) need_root; touch $ST/force-terminal; systemctl disable sddm.service >/dev/null 2>&1; systemctl enable raye-terminal.service >/dev/null 2>&1
-            echo "Terminal a l'ecran au prochain demarrage : sudo reboot (revenir au bureau : sudo raye-session plasma)" ;;
+            echo "Terminal on screen at next boot: sudo reboot (back to the desktop: sudo raye-session plasma)" ;;
   software) need_root
             f=/etc/environment.d/90-raye-software.conf
             case "${2:-}" in
-              on)  mkdir -p /etc/environment.d; printf 'KWIN_COMPOSE=Q\nQT_QUICK_BACKEND=software\nLIBGL_ALWAYS_SOFTWARE=1\n' > $f; echo "Rendu logiciel active (plus lent, plus sur). Redemarrer." ;;
-              off) rm -f $f; echo "Rendu logiciel retire. Redemarrer." ;;
+              on)  mkdir -p /etc/environment.d; printf 'KWIN_COMPOSE=Q\nQT_QUICK_BACKEND=software\nLIBGL_ALWAYS_SOFTWARE=1\n' > $f; echo "Software rendering enabled (slower, safer). Restart." ;;
+              off) rm -f $f; echo "Software rendering removed. Restart." ;;
               *)   echo "usage: raye-session software on|off" >&2; exit 2 ;;
             esac ;;
   status)
     echo "Sessions SDDM : $(sessions)"
     echo "Connexion auto : $(sed -n 's/^Session=//p' $CONF 2>/dev/null || true)"
-    echo "Demarrages sans bureau confirme : $(cat $ST/boots-without-desktop 2>/dev/null || echo 0)"
-    [[ -f $ST/graphics.failed ]] && echo "Dernier essai graphique : ECHEC (voir /var/log/raye-graphics-failure.log)"
-    [[ -f $ST/firstboot.done ]] && echo "Installation du bureau : terminee" || echo "Installation du bureau : pas terminee (voir /var/log/raye-arm64-firstboot.log)"
+    echo "Boots without a confirmed desktop: $(cat $ST/boots-without-desktop 2>/dev/null || echo 0)"
+    [[ -f $ST/graphics.failed ]] && echo "Last graphics attempt: FAILED (see /var/log/raye-graphics-failure.log)"
+    [[ -f $ST/firstboot.done ]] && echo "Desktop installation: done" || echo "Desktop installation: not finished (see /var/log/raye-arm64-firstboot.log)"
     systemctl is-active sddm.service raye-terminal.service 2>/dev/null | paste -sd' ' | sed 's/^/sddm / ; s/ / terminal /' ;;
   -h|--help|help) echo "usage: raye-session plasma|hyprland|login|terminal|software on|off|status" ;;
   *) echo "usage: raye-session plasma|hyprland|login|terminal|software on|off|status" >&2; exit 2 ;;

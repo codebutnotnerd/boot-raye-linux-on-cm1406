@@ -1,14 +1,11 @@
 #!/bin/bash
-# raye-smooth : CPU et GPU bloqués à la fréquence maximale d'usine, KWin sur les cœurs rapides.
-# Adapté de tarkin-smooth (boot-arch-linux-on-CM1406, MIT).
-# Usage : sudo bash raye-smooth.sh on   puis   sudo raye-smooth off|status
 set -u
 SYS=${RAYE_SYSFS:-/sys}
 ST=${RAYE_STATE:-/run/raye-smooth}
 SELF=/usr/local/bin/raye-smooth
 UNIT=/etc/systemd/system/raye-smooth.service
 
-nodes(){ # fichier_min:fichier_max
+nodes(){
   local d
   for d in "$SYS"/devices/system/cpu/cpufreq/policy*; do
     [[ -f $d/scaling_min_freq ]] && echo "$d/scaling_min_freq:$d/cpuinfo_max_freq"
@@ -24,7 +21,7 @@ apply(){
     min=${n%%:*}; max=${n#*:}
     [[ -f $ST/${min//\//_} ]] || echo "$min $(cat "$min")" > "$ST/${min//\//_}"
     want=$(cat "$max")
-    [[ $(cat "$min") == "$want" ]] || echo "$want" > "$min" 2>/dev/null || echo "refusé : $min"
+    [[ $(cat "$min") == "$want" ]] || echo "$want" > "$min" 2>/dev/null || echo "refused: $min"
   done
   local p
   for p in $(pgrep -x kwin_wayland); do uclampset -a -m 1024 -p "$p" >/dev/null 2>&1; done
@@ -47,14 +44,14 @@ status(){
     [[ -f $d/cur_freq ]] && echo "GPU : $(( $(cat $d/cur_freq)/1000000 )) / $(( $(cat $d/max_freq)/1000000 )) MHz"
   done
 }
-root(){ [[ $EUID -eq 0 ]] || { echo "lancer avec sudo" >&2; exit 1; }; }
+root(){ [[ $EUID -eq 0 ]] || { echo "run with sudo" >&2; exit 1; }; }
 
 case "${1:-}" in
   on) root
     [[ $(readlink -f "$0") == "$SELF" ]] || install -m755 "$0" "$SELF"
     printf '[Unit]\nDescription=Raye smooth mode\n[Service]\nExecStart=%s run\nExecStopPost=%s stop\n[Install]\nWantedBy=multi-user.target\n' $SELF $SELF > $UNIT
     systemctl daemon-reload; systemctl enable raye-smooth >/dev/null 2>&1; systemctl restart raye-smooth; sleep 1; status ;;
-  off) root; systemctl disable --now raye-smooth >/dev/null 2>&1; restore; echo "réglages d'usine remis" ;;
+  off) root; systemctl disable --now raye-smooth >/dev/null 2>&1; restore; echo "factory settings restored" ;;
   run) while true; do apply; sleep 15; done ;;
   stop) restore ;;
   status) status ;;

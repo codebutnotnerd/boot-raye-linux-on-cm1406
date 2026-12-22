@@ -3,7 +3,7 @@
 set -euo pipefail
 
 [[ $EUID -eq 0 ]] || { echo "Lancez en root : sudo ./build-raye-arm64.sh" >&2; exit 1; }
-[[ "$(dpkg --print-architecture)" == arm64 ]] || { echo "Cette machine est $(dpkg --print-architecture) : il faut une machine arm64." >&2; exit 1; }
+[[ "$(dpkg --print-architecture)" == arm64 ]] || { echo "This machine is $(dpkg --print-architecture): an arm64 machine is required." >&2; exit 1; }
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=${SRC:-$HERE/src}; OUT=${OUT:-$HERE/out}; WORK=${WORK:-/var/tmp/raye-arm64-build}
@@ -17,7 +17,7 @@ apt-get update -q
 apt-get install -y --no-install-recommends mmdebstrap ubuntu-keyring debhelper build-essential \
   git curl ca-certificates dpkg-dev fakeroot python3 gnupg xz-utils cargo rustc gettext
 
-[[ -f /usr/share/keyrings/ubuntu-archive-keyring.gpg ]] || { echo "ubuntu-archive-keyring.gpg absent" >&2; exit 1; }
+[[ -f /usr/share/keyrings/ubuntu-archive-keyring.gpg ]] || { echo "ubuntu-archive-keyring.gpg is missing" >&2; exit 1; }
 
 mkdir -p "$SRC" "$OUT" "$WORK"
 for r in "${REPOS[@]}"; do
@@ -35,7 +35,7 @@ python3 -B tools/release_name.py --check
 cp build.sh build-arm64.sh
 sed -i -E 's#(compiled_sources\(\) \{ echo ")[^"]*(")#\1$src/installer $src/settings $src/theme $src/archive $src/files $src/apps $src/account $src/community\2#' build-arm64.sh
 grep -q 'compiled_sources() { echo "$src/installer $src/settings $src/theme' build-arm64.sh \
-  || { echo "build.sh de Raye a changé : adaptez la ligne compiled_sources" >&2; exit 1; }
+  || { echo "Raye build.sh has changed: update the compiled_sources line" >&2; exit 1; }
 
 sed -i 's#apt-get build-dep -y -q --no-install-recommends \./#&\n            apt-get install -y -q --no-install-recommends cargo rustc#' build-arm64.sh
 grep -q 'cargo rustc' build-arm64.sh || { echo "patch cargo non applique : build.sh de Raye a change" >&2; exit 1; }
@@ -57,22 +57,22 @@ for f in "$SRC"/theme/shell/po/*/*.po; do
   msgfmt -c -o /dev/null "$f" 2>/dev/null || { msguniq --use-first -o "$f.new" "$f" && mv "$f.new" "$f" && echo "[fix] $f"; }
 done
 
-sed -i 's#build_compiled "\$dir" "\$WORK/debs-compiled"$#build_compiled "$dir" "$WORK/debs-compiled" || echo "[!] $dir : echec"#' build-arm64.sh
+sed -i 's#build_compiled "\$dir" "\$WORK/debs-compiled"$#build_compiled "$dir" "$WORK/debs-compiled" || echo "[!] $dir: failed"#' build-arm64.sh
 grep -q 'debs-compiled" || echo' build-arm64.sh || { echo "patch boucle non applique" >&2; exit 1; }
 
-DEB_BUILD_OPTIONS="parallel=$(nproc) nocheck" DEB_LDFLAGS_APPEND="-flto=$(nproc)" ./build-arm64.sh compiled || echo "[!] paquets compiles : echec, on garde ceux deja construits"
+DEB_BUILD_OPTIONS="parallel=$(nproc) nocheck" DEB_LDFLAGS_APPEND="-flto=$(nproc)" ./build-arm64.sh compiled || echo "[!] compiled packages failed, keeping those already butruits"
 cp -v "$WORK"/debs-compiled/*.deb "$OUT"/ || true
 
 
 for d in "$SRC/iso/packages/raye-base" "$SRC/update"; do
   n=$(basename "$d"); rm -rf "$WORK/pk-$n"; cp -a "$d" "$WORK/pk-$n"
-  ( cd "$WORK/pk-$n" && DEB_BUILD_OPTIONS=nocheck dpkg-buildpackage -b -us -uc -tc -d --build=any,all ) || echo "[!] $n : échec (voir ci-dessus)"
+  ( cd "$WORK/pk-$n" && DEB_BUILD_OPTIONS=nocheck dpkg-buildpackage -b -us -uc -tc -d --build=any,all ) || echo "[!] $n: failed (see above)"
   mv "$WORK"/*.deb "$OUT"/ 2>/dev/null || true
 done
 
 
 CH=$WORK/resolute-desktop
-if ls "$OUT"/plasma-workspace_*.deb >/dev/null 2>&1; then echo "Plasma deja compile (prebuilt) : etape ignoree"; else
+if ls "$OUT"/plasma-workspace_*.deb >/dev/null 2>&1; then echo "Plasma already built (prebuilt): step skipped"; else
 if [[ ! -x $CH/usr/bin/dpkg-buildpackage ]]; then
   rm -rf "$CH"
   mmdebstrap --mode=root --variant=buildd --keyring="$UBUNTU_KEYRING" \
@@ -88,11 +88,10 @@ cp -L /etc/resolv.conf "$CH/etc/resolv.conf"
 mount -t proc proc "$CH/proc"; mount -t devpts -o newinstance,ptmxmode=0666,mode=0620 devpts "$CH/dev/pts"
 trap 'umount "$CH/dev/pts" "$CH/proc" 2>/dev/null || true' EXIT
 chroot "$CH" /usr/bin/env -i HOME=/root LANG=C.UTF-8 DEBIAN_FRONTEND=noninteractive PATH=/usr/sbin:/usr/bin:/sbin:/bin \
-  sh -ec 'apt-get update -q && cd /build/desktop && ./build.sh' || echo "[!] bureau Plasma Raye : échec (voir ci-dessus)"
+  sh -ec 'apt-get update -q && cd /build/desktop && ./build.sh' || echo "[!] Raye Plasma desktop: failed (see above)"
 cp -v "$CH"/build/desktop/out/*.deb "$OUT"/ 2>/dev/null || true
 umount "$CH/dev/pts" "$CH/proc" 2>/dev/null || true; trap - EXIT
 fi
 
-# Dépôt apt local prêt à être posé sur la clé
-( cd "$OUT" && dpkg-scanpackages --multiversion . /dev/null | gzip -9 > Packages.gz && ls -1 *.deb | wc -l | sed 's/^/paquets .deb : /' )
-echo "Terminé : $OUT"
+( cd "$OUT" && dpkg-scanpackages --multiversion . /dev/null | gzip -9 > Packages.gz && ls -1 *.deb | wc -l | sed 's/^/.deb packages: /' )
+echo "Done: $OUT"

@@ -2,7 +2,7 @@ name: Image Raye CM1406
 on:
   workflow_dispatch:
     inputs:
-      tag: { description: "Tag de la release", default: "v0.7", required: true }
+      tag: { description: "Release tag", default: "v0.7", required: true }
 permissions:
   contents: write
   actions: read
@@ -15,7 +15,7 @@ jobs:
       TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v4
-      - name: Paquets Raye (artefact, sinon release "debs")
+      - name: Raye packages (artifact, else "debs" release)
         run: |
           mkdir -p debs
           gh run download -n raye-arm64-debs -D debs ||
@@ -34,6 +34,6 @@ jobs:
           rm raye-cm1406.tar.gz
           sha256sum *.part-* >> SHA256SUMS
           bash ../scripts/make-installer.sh "$GITHUB_REPOSITORY" "$TAG" raye-install.sh
-      - name: Publier la pre-version
+      - name: Publish the pre-release
         run: |
-          gh release create "$TAG" out/* --prerelease --target "$GITHUB_SHA" --title "$TAG" --notes "Image experimentale, non testee. Telecharger raye-install.sh puis : sudo bash raye-install.sh"
+          gh release create "$TAG" out/* --prerelease --target "$GITHUB_SHA" --title "$TAG" --notes "Experimental, untested image. Download raye-install.sh then run: sudo bash raye-install.sh"
