@@ -21,7 +21,7 @@ jobs:
         timeout-minutes: 330
         run: |
           apt-get update && apt-get install -y sudo
-          ./build-raye-arm64.sh
+          ./scripts/build-raye-arm64.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

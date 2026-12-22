@@ -5,7 +5,7 @@ set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Lancez en root : sudo ./build-raye-arm64.sh" >&2; exit 1; }
 [[ "$(dpkg --print-architecture)" == arm64 ]] || { echo "This machine is $(dpkg --print-architecture): an arm64 machine is required." >&2; exit 1; }
 
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(cd "$(dirname "$0")/.." && pwd)
 SRC=${SRC:-$HERE/src}; OUT=${OUT:-$HERE/out}; WORK=${WORK:-/var/tmp/raye-arm64-build}
 REPOS=(iso theme installer settings archive files apps account community update desktop)
 REF=${RAYE_REF:-main}
