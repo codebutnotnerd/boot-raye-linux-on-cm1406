@@ -337,7 +337,19 @@ echo "Cle cible        : $DEV  ($(( total_sectors / 2097152 )) Go)  $(cat "/sys/
 echo "Noyau ChromeOS   : $part_kern ($KVER)"
 echo "Session          : $SESSION$( (( AUTOLOGIN )) && echo ' (connexion automatique)' || echo ' (ecran de connexion)')   utilisateur : $USERNAME   clavier : $KEYMAP"
 if (( DRY_RUN )); then
-  cat <<EOF
+  if (( PREBUILT )); then
+    cat <<EOF
+
+Plan (rien n'est ecrit sur la cle) :
+  1. utiliser l'image Raye prete $ROOTFS_SRC (SHA256 verifie par l'installateur)
+  2. re-signer le noyau ChromeOS actuel avec les cles developpeur
+  3. partitionner $DEV (p1 noyau, p2 systeme ext4) - EFFACE la cle
+  4. extraire l'image Raye, copier les modules et le firmware du noyau ChromeOS
+  5. creer l'utilisateur $USERNAME, regler le Wi-Fi et le premier demarrage
+  6. au redemarrage : bureau Plasma Raye directement (pas d'installation de 20 a 60 min)
+EOF
+  else
+    cat <<EOF
 
 Plan (rien n'est ecrit sur la cle) :
   1. telecharger et verifier l'image Ubuntu $UBUNTU_REL arm64 (SHA256 + signature GPG)
@@ -348,6 +360,7 @@ Plan (rien n'est ecrit sur la cle) :
   6. creer l'utilisateur $USERNAME, regler le Wi-Fi, poser les paquets Raye comme depot local
   7. au premier demarrage (Wi-Fi, 20 a 60 min) : Plasma Raye + session Raye Hyprland + SDDM, puis redemarrage
 EOF
+  fi
   (( PREBUILT )) || prepare_debs
   exit 0
 fi

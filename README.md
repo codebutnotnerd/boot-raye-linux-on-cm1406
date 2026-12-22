@@ -10,7 +10,12 @@ Requirements: a CM1406 in Developer Mode, a USB drive (16 GB recommended), Wi-Fi
 
 1. Download `raye-install.sh` from the [Releases](https://github.com/codebutnotnerd/boot-raye-linux-on-cm1406/releases) page.
 2. Plug in the USB drive and open VT2 (`Ctrl`+`Alt`+`Refresh`, user `chronos`).
-3. Run `sudo bash /home/chronos/user/MyFiles/Downloads/raye-install.sh` (add `--lang en` for an English-language system).
+3. Copy the installer to an executable location and run it (add `--lang en` for an English-language system):
+   ```sh
+   cp /home/chronos/user/MyFiles/Downloads/raye-install.sh /usr/local/tmp/
+   sudo bash /usr/local/tmp/raye-install.sh
+   ```
+   `--dry-run` checks the machine and prints the plan without downloading anything or writing to the USB drive.
 4. Reboot and press `Ctrl`+`U`. Wait for setup to finish and the automatic reboot to complete, then allow 2 minutes at the desktop.
 
 ## Commands
