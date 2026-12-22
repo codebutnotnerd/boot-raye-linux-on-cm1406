@@ -1,40 +1,44 @@
-# Raye Linux sur ASUS Chromebook CM1406
+# Raye Linux on ASUS Chromebook CM1406
 
-Raye Linux (base Ubuntu 26.04 ARM64, KDE Plasma) sur une clé USB, pour l'ASUS CM1406 (`google,tarkin`, MediaTek MT8189).
+Raye Linux (Ubuntu 26.04 ARM64-based, KDE Plasma) running from a USB drive on the ASUS CM1406 (`google,tarkin`, MediaTek MT8189).
 
-**Projet expérimental.** La clé USB choisie est entièrement effacée. À utiliser à vos risques. Essayé sur une seule machine.
+**Experimental project.** The selected USB drive will be completely erased. Use at your own risk. Tested on only one device.
 
 ## Installation
 
-Il faut : un CM1406 en mode développeur, une clé USB de 16 Go conseillée, le Wi-Fi et 6 Go libres sous ChromeOS.
+Requirements: a CM1406 in Developer Mode, a USB drive (16 GB recommended), Wi-Fi, and 6 GB of free space on ChromeOS.
 
-1. Téléchargez `raye-install.sh` depuis la page [Releases](../../releases).
-2. Branchez la clé, ouvrez VT2 (`Ctrl`+`Alt`+`Actualiser`, utilisateur `chronos`).
-3. Lancez `sudo bash /home/chronos/user/MyFiles/Downloads/raye-install.sh` (ajoutez `--lang en` pour un système en anglais).
-4. Redémarrez et appuyez sur `Ctrl`+`U`. Attendez la fin de la configuration et le redémarrage automatique, puis 2 minutes sur le bureau.
+1. Download `raye-install.sh` from the [Releases](https://github.com/codebutnotnerd/boot-raye-linux-on-cm1406/releases) page.
+2. Plug in the USB drive and open VT2 (`Ctrl`+`Alt`+`Refresh`, user `chronos`).
+3. Run `sudo bash /home/chronos/user/MyFiles/Downloads/raye-install.sh` (add `--lang en` for an English-language system).
+4. Reboot and press `Ctrl`+`U`. Wait for setup to finish and the automatic reboot to complete, then allow 2 minutes at the desktop.
 
-## Commandes
+## Commands
 
-| Commande | Rôle |
-|---|---|
-| `raye-gpu status` | vérifier que KWin utilise le Mali-G57 |
-| `sudo raye-gpu on` / `off` | activer ou désactiver le GPU |
-| `sudo raye-smooth on` / `off` | fréquences au maximum (chauffe et batterie) |
-| `sudo raye-gpu apps` puis `gpuapp <programme>` | applications Wayland sur le GPU (non testé) |
-| `raye-diag` | rapport de diagnostic, à relire avant de le partager |
+| **Command** | **Purpose** |
+| ---------------------------------------------- | ---------------------------------------------------- |
+| `raye-gpu status` | Check whether KWin is using the Mali-G57 |
+| `sudo raye-gpu on` / `off` | Enable or disable the GPU |
+| `sudo raye-smooth on` / `off` | Set frequencies to their maximum (increased heat and battery consumption) |
+| `sudo raye-gpu apps` then `gpuapp <program>` | Run Wayland applications on the GPU (untested) |
+| `raye-diag` | Generate a diagnostic report; review it before sharing |
 
-## Limites
+## Limitations
 
-- Le GPU accélère KWin. Plasmashell et les applications utilisent le CPU.
-- L'image prête et `gpuapp` ne sont pas encore validés sur le matériel.
-- Pas d'installation sur la mémoire interne.
+- The GPU accelerates KWin. Plasmashell and applications use the CPU.
+- The prebuilt image and `gpuapp` have not yet been validated on the hardware.
+- Installation on internal storage is not supported.
 
-## Fonctionnement
+## How it works
 
-Le Chromebook démarre le noyau ChromeOS re-signé avec les clés développeur. Le noyau, les modules, le firmware et `libmali` (propriétaire, ARM) viennent de votre propre Chromebook et ne sont pas distribués ici.
+The Chromebook boots the ChromeOS kernel, re-signed with the developer keys. The kernel, modules, firmware, and `libmali` (proprietary ARM software) are sourced from your own Chromebook and are not distributed here.
 
-L'image est construite par GitHub Actions (`Image Raye CM1406`) à partir de l'artefact `raye-arm64-debs`.
+The image is built by GitHub Actions (`Image Raye CM1406`) from the `raye-arm64-debs` artifact.
 
-## Crédits et licence
+## Credits and License
 
-Shim EGL, correctif RELR et correctif WSI adaptés de [zoan37/lenovo-slim3-chromebook-omarchy](https://github.com/zoan37/lenovo-slim3-chromebook-omarchy) (MIT, © 2026 zoan37). Couche WSI : [Mesa vulkan-wsi-layer](https://gitlab.freedesktop.org/mesa/vulkan-wsi-layer) (MIT, Arm Limited et contributeurs). Voir `LICENSE` pour ce dépôt.
+The EGL shim, RELR fix, and WSI fix are adapted from [zoan37/lenovo-slim3-chromebook-omarchy](https://github.com/zoan37/lenovo-slim3-chromebook-omarchy) (MIT, © 2026 zoan37).
+
+WSI layer: [Mesa vulkan-wsi-layer](https://gitlab.freedesktop.org/mesa/vulkan-wsi-layer) (MIT, Arm Limited and contributors).
+
+See `LICENSE` for this repository's license.
