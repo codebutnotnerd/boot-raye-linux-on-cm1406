@@ -1,5 +1,4 @@
 #!/bin/bash
-# Met a jour une cle Raye existante vers 0.5 sans l'effacer. A lancer SUR LA CLE : sudo bash update.sh
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/rootfs"
 [[ $EUID -eq 0 && -n ${SUDO_USER:-} && -d /var/lib/raye-arm64 ]] || { echo "a lancer sur la cle Raye avec sudo" >&2; exit 1; }
