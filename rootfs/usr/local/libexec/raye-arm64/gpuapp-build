@@ -3,6 +3,7 @@ set -euo pipefail
 die(){ echo "[-] $*" >&2; exit 1; }
 D=/opt/raye-gpu; V=$D/vulkan; SO=libVkLayer_window_system_integration.so
 [[ -e $D/lib/libmali.so.0 ]] || die "run first: sudo raye-gpu install"
+apt-get update
 DEBIAN_FRONTEND=noninteractive apt-get install -y git cmake g++ make pkg-config libvulkan-dev wayland-protocols \
   libwayland-dev libdrm-dev vulkan-tools mesa-vulkan-drivers libgl1-mesa-dri mesa-utils
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT

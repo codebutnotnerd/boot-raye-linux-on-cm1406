@@ -1,5 +1,5 @@
 [Unit]
-Description=Raye GPU : retour arriere automatique
+Description=Raye GPU : automatic rollback
 Before=display-manager.service
 
 [Service]

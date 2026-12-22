@@ -2,7 +2,7 @@ name: Image Raye CM1406
 on:
   workflow_dispatch:
     inputs:
-      tag: { description: "Release tag", default: "v0.7", required: true }
+      tag: { description: "Release tag", default: "v0.9", required: true }
 permissions:
   contents: write
   actions: read

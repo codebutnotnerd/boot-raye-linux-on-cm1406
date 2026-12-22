@@ -11,7 +11,7 @@ RAYE_USER=raye; RAYE_SESSION=plasma; RAYE_AUTOLOGIN=1
 fail() { echo "[-] $*"; echo "$*" > $ST/firstboot.reason; touch $ST/firstboot.failed; rm -f $ST/firstboot.pending; rm -f /usr/sbin/policy-rc.d; exit 1; }
 
 n=$(( $(cat $ST/firstboot.attempts 2>/dev/null || echo 0) + 1 )); echo "$n" > $ST/firstboot.attempts
-(( n <= 3 )) || fail "3 essais sans succes"
+(( n <= 3 )) || fail "3 attempts without success"
 
 if [[ ! -f $ST/prebuilt ]]; then
 echo "== waiting for the network"
@@ -59,10 +59,10 @@ for p in sddm plasma-workspace plasma-desktop raye-shell raye-theme; do
   dpkg -s "$p" 2>/dev/null | grep -q '^Status: install ok installed' || fail "essential package not installed: $p (see $LOG)"
 done
 
-bulk_or_each "session Raye Hyprland" raye-hyprland
-bulk_or_each "applications Raye" raye-settings raye-files raye-update raye-calendar raye-clock raye-controlpanel \
+bulk_or_each "Raye Hyprland session" raye-hyprland
+bulk_or_each "Raye applications" raye-settings raye-files raye-update raye-calendar raye-clock raye-controlpanel \
   raye-graphics raye-taskmanager raye-regedit raye-scan raye-community xdg-desktop-portal-raye raye-kde-dolphin konsole
-bulk_or_each "son, graphique, polices" pipewire-audio pipewire-pulse wireplumber alsa-utils alsa-ucm-conf bluez \
+bulk_or_each "audio, graphics, fonts" pipewire-audio pipewire-pulse wireplumber alsa-utils alsa-ucm-conf bluez \
   libgl1-mesa-dri libegl-mesa0 libgbm1 mesa-vulkan-drivers qt6-wayland xwayland fonts-inter fonts-noto-core \
   fonts-noto-color-emoji kscreen kde-config-sddm xdg-user-dirs xdg-desktop-portal-kde plasma-nm plasma-pa bluedevil powerdevil
 
@@ -74,7 +74,7 @@ case "$RAYE_SESSION" in
   hyprland) sess_file="$(cd /usr/share/wayland-sessions 2>/dev/null && ls raye-hyprland.desktop 2>/dev/null | head -1)" ;;
   *)        sess_file="$(cd /usr/share/wayland-sessions 2>/dev/null && ls plasma.desktop plasmawayland.desktop 2>/dev/null | head -1)" ;;
 esac
-echo "== sessions disponibles dans SDDM :"; ls /usr/share/wayland-sessions /usr/share/xsessions 2>/dev/null
+echo "== sessions available in SDDM:"; ls /usr/share/wayland-sessions /usr/share/xsessions 2>/dev/null
 mkdir -p /etc/sddm.conf.d
 cat > /etc/sddm.conf.d/10-raye-arm64.conf <<EOC
 [General]

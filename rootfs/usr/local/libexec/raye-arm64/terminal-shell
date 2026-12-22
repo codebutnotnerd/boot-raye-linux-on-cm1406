@@ -5,7 +5,7 @@ clear
 echo "Raye Linux on ASUS CM1406"
 echo "=========================="
 if [[ -f $ST/firstboot.pending ]]; then
-  echo "Installing the Raye desktop (20 to 60 minutes or more, Wi-Fi required)."
+  if [[ -f $ST/prebuilt ]]; then echo "Finishing the setup (a few minutes)."; else echo "Installing the Raye desktop (20 to 60 minutes or more, Wi-Fi required)."; fi
   echo "Do not power off. The machine restarts into the desktop when done."
   echo "Journal : $LOG"
   echo
