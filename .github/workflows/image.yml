@@ -2,7 +2,7 @@ name: Image Raye CM1406
 on:
   workflow_dispatch:
     inputs:
-      tag: { description: "Tag de la release", default: "v0.6", required: true }
+      tag: { description: "Tag de la release", default: "v0.7", required: true }
 permissions:
   contents: write
   actions: read
@@ -24,6 +24,7 @@ jobs:
           test "$(ls debs/*.deb | wc -l)" -ge 20
       - name: Construire
         run: |
+          for f in scripts/*.sh install/install-usb.sh rootfs/usr/local/bin/*; do bash -n "$f"; done
           mkdir out
           sudo bash scripts/build-image.sh debs out/raye-cm1406.tar.gz
           cd out
@@ -33,6 +34,6 @@ jobs:
           rm raye-cm1406.tar.gz
           sha256sum *.part-* >> SHA256SUMS
           bash ../scripts/make-installer.sh "$GITHUB_REPOSITORY" "$TAG" raye-install.sh
-      - name: Publier (brouillon de pre-version)
+      - name: Publier la pre-version
         run: |
           gh release create "$TAG" out/* --prerelease --target "$GITHUB_SHA" --title "$TAG" --notes "Image experimentale, non testee. Telecharger raye-install.sh puis : sudo bash raye-install.sh"

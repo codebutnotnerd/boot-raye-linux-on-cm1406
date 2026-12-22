@@ -14,4 +14,4 @@ rm -f "$H/.config/systemd/user/plasma-kwin_wayland.service.d/gpu.conf" "$H/.conf
 systemctl daemon-reload
 [[ -e /opt/raye-gpu/lib/libEGL.so.1 ]] || raye-gpu install
 raye-gpu on
-echo "[+] 0.5 installee. sudo reboot, attendre 2 minutes, puis : sudo raye-gpu apps"
+echo "[+] mise a jour installee. sudo reboot, attendre 2 minutes, puis : sudo raye-gpu apps"
