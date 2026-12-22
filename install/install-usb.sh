@@ -182,7 +182,7 @@ name="$(basename "$DEV")"
 [[ -d "/sys/block/$name" ]] || die "$DEV n'est pas un disque entier (donner /dev/sda, pas /dev/sda1)."
 safe_why="$(tarkin_is_safe_usb_disk "$DEV" 2>&1)" || die "Refus de $DEV : $safe_why"
 
-for c in cgpt futility blockdev mkfs.ext4 bsdtar blkid dd findmnt mountpoint chroot crossystem curl unshare awk od sha256sum; do
+for c in cgpt futility blockdev mkfs.ext4 bsdtar blkid dd findmnt mountpoint chroot crossystem curl unshare awk od sha256sum locale; do
   command -v "$c" >/dev/null 2>&1 || die "Commande necessaire absente : $c"
 done
 KB=/usr/share/vboot/devkeys/kernel.keyblock
@@ -199,6 +199,30 @@ KVER="$(uname -r)"
 part1="$(tarkin_part "$DEV" 1)"; part2="$(tarkin_part "$DEV" 2)"
 total_sectors="$(blockdev --getsz "$DEV")"
 (( total_sectors > 139264 + 10 * 2097152 )) || die "Cle trop petite : 10 Go minimum, 16 Go conseilles (Plasma + Raye pesent plusieurs Go)."
+
+UTF8_LOCALE=""
+pick_utf8_locale() {
+  local l cm
+  for l in C.UTF-8 C.utf8 en_US.UTF-8 en_US.utf8; do
+    cm="$(LC_ALL="$l" locale charmap 2>/dev/null || true)"
+    if [[ "$cm" == "UTF-8" ]]; then UTF8_LOCALE="$l"; return 0; fi
+  done
+  while IFS= read -r l; do
+    [[ -n "$l" ]] || continue
+    cm="$(LC_ALL="$l" locale charmap 2>/dev/null || true)"
+    if [[ "$cm" == "UTF-8" ]]; then UTF8_LOCALE="$l"; return 0; fi
+  done < <(locale -a 2>/dev/null || true)
+  return 1
+}
+bsdtar_utf8() {
+  if [[ -n "$UTF8_LOCALE" ]]; then
+    LC_ALL="$UTF8_LOCALE" bsdtar "$@"
+  else
+    bsdtar "$@"
+  fi
+}
+
+pick_utf8_locale || true
 
 find_debs() {
   local c f best="" bs=0 sz
@@ -225,7 +249,7 @@ prepare_debs() {
     DEBS_DIR="$DEBS_SRC"
   else
     rm -rf "$DEBS_DIR"; mkdir -p "$DEBS_DIR"
-    bsdtar -xf "$DEBS_SRC" -C "$DEBS_DIR"
+    bsdtar_utf8 -xf "$DEBS_SRC" -C "$DEBS_DIR"
     if ! ls "$DEBS_DIR"/*.deb >/dev/null 2>&1; then
       local sub; sub="$(dirname "$(find "$DEBS_DIR" -name '*.deb' | head -n 1)")"
       [[ -n "$sub" && "$sub" != "." ]] && DEBS_DIR="$sub"
@@ -446,7 +470,12 @@ avail_kb="$(df -Pk "$MNT" | awk 'NR==2 {print $4}')"
 (( avail_kb >= 8 * 1048576 )) || die "Seulement $((avail_kb / 1024)) Mo libres sur la cle formatee (8 Go necessaires)."
 
 info "Extraction d'Ubuntu..."
-bsdtar -xpf "$ARCHIVE" -C "$MNT"
+if [[ -n "$UTF8_LOCALE" ]]; then
+  info "Locale UTF-8 utilisee pour l'extraction : $UTF8_LOCALE"
+else
+  warn "Aucune locale UTF-8 disponible : l'extraction peut echouer sur les noms de fichiers non ASCII."
+fi
+bsdtar_utf8 -xpf "$ARCHIVE" -C "$MNT"
 sync
 [[ -x "$MNT/usr/bin/apt-get" && -x "$MNT/usr/bin/dpkg" ]] || die "L'image extraite n'est pas un Ubuntu complet (apt/dpkg absents)."
 
