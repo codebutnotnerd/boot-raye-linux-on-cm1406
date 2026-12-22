@@ -50,4 +50,41 @@ See `LICENSE` for this repository's license.
 
 ## Install on internal storage (experimental, not tested on hardware)
 
-From the Raye stick: `sudo raye-to-internal --dry-run`, then `sudo raye-to-internal`. This erases ChromeOS. Keep a ChromeOS recovery drive.
+**This erases ChromeOS and every file on the internal drive.** There is no dual boot.
+
+Before you start:
+
+1. **Create a ChromeOS recovery drive first** (see below). It is the only way back.
+2. Back up your files from ChromeOS.
+3. Check that the Raye USB stick boots, with Wi-Fi and GPU working (`raye-gpu status`).
+
+Then, from the Raye USB stick:
+
+```bash
+sudo raye-to-internal --dry-run
+sudo raye-to-internal
+```
+
+Power off, unplug the USB drives, power on and press `Ctrl`+`D` at "OS verification is OFF". Do **not** turn OS verification back on: Raye would stop booting. Keep the Raye stick as a rescue system (`Ctrl`+`U`).
+
+## Restore ChromeOS
+
+### 1. Create the recovery drive
+
+You need an empty USB stick or SD card of 8 GB or more (it will be erased) and a ChromeOS, Windows or Mac computer with Chrome.
+
+1. Install the **Chromebook Recovery Utility** extension in Chrome and open it.
+2. Select your model (`CM1406`, or the hardware ID shown on the recovery screen).
+3. Select the USB stick and click **Create now**.
+
+On a Linux computer, use Google's recovery script instead: <https://dl.google.com/dl/edgedl/chromeos/recovery/linux_recovery.sh>
+
+### 2. Recover the Chromebook
+
+1. Plug in the charger and unplug every USB device, including the Raye stick.
+2. Hold `Esc`+`Refresh`, press `Power`, then release.
+3. Insert the recovery drive (or choose internet recovery if it is offered) and follow the instructions. Do not power off.
+
+Recovery reinstalls ChromeOS and recreates its partitions. Raye and its files on the internal drive are deleted. To leave developer mode afterwards, press `Space` on the "OS verification is OFF" screen and confirm.
+
+Official guide: <https://support.google.com/chromebook/answer/1080595>
