@@ -16,6 +16,7 @@ USERNAME="raye"
 SESSION="plasma"
 AUTOLOGIN=1
 DRY_RUN=0
+PREBUILT=0
 UBUNTU_REL="${UBUNTU_REL:-26.04}"
 UBUNTU_MIRROR="${UBUNTU_MIRROR:-http://ports.ubuntu.com/ubuntu-ports}"
 SUITE="${UBUNTU_SUITE:-resolute}"
@@ -107,6 +108,7 @@ La cle est effacee. ChromeOS reste sur le stockage interne.
   --session plasma|hyprland   session lancee toute seule apres l'installation (defaut : plasma)
   --no-autologin         afficher l'ecran de connexion Raye (menu Session) au lieu de se connecter
   --user NOM             utilisateur (defaut : raye)
+  --lang fr|en           langue et clavier du systeme installe (defaut : fr)
   --keymap xx            clavier (defaut : fr)
   --locale xx_XX.UTF-8   langue (defaut : fr_FR.UTF-8)
   --timezone Zone/Ville  fuseau horaire (defaut : Europe/Paris)
@@ -125,11 +127,17 @@ USAGE
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --debs)         DEBS_SRC="${2:?valeur manquante pour $1}"; shift 2 ;;
+    --image)        ROOTFS_SRC="${2:?valeur manquante pour $1}"; PREBUILT=1; shift 2 ;;
     --rootfs)       ROOTFS_SRC="${2:?valeur manquante pour $1}"; shift 2 ;;
     --session)      SESSION="${2:?valeur manquante pour $1}"; shift 2 ;;
     --no-autologin) AUTOLOGIN=0; shift ;;
     --user)         USERNAME="${2:?valeur manquante pour $1}"; shift 2 ;;
     --keymap|-k)    KEYMAP="${2:?valeur manquante pour $1}"; shift 2 ;;
+    --lang)         case "${2:?valeur manquante pour $1}" in
+                      fr) LOCALE=fr_FR.UTF-8; KEYMAP=fr ;;
+                      en) LOCALE=en_US.UTF-8; KEYMAP=us ;;
+                      *) die "--lang : fr ou en." ;;
+                    esac; shift 2 ;;
     --locale)       LOCALE="${2:?valeur manquante pour $1}"; shift 2 ;;
     --timezone)     TZONE="${2:?valeur manquante pour $1}"; shift 2 ;;
     --wifi-ssid|-s) WIFI_SSID="${2:?valeur manquante pour $1}"; shift 2 ;;
@@ -324,7 +332,7 @@ get_credentials() {
   (( ${#WIFI_PASS} >= 8 && ${#WIFI_PASS} <= 63 )) || die "Un mot de passe WPA2 fait 8 a 63 caracteres."
 }
 
-find_debs
+(( PREBUILT )) || find_debs
 echo "Cle cible        : $DEV  ($(( total_sectors / 2097152 )) Go)  $(cat "/sys/block/$name/device/model" 2>/dev/null | tr -s ' ')"
 echo "Noyau ChromeOS   : $part_kern ($KVER)"
 echo "Session          : $SESSION$( (( AUTOLOGIN )) && echo ' (connexion automatique)' || echo ' (ecran de connexion)')   utilisateur : $USERNAME   clavier : $KEYMAP"
@@ -340,10 +348,10 @@ Plan (rien n'est ecrit sur la cle) :
   6. creer l'utilisateur $USERNAME, regler le Wi-Fi, poser les paquets Raye comme depot local
   7. au premier demarrage (Wi-Fi, 20 a 60 min) : Plasma Raye + session Raye Hyprland + SDDM, puis redemarrage
 EOF
-  prepare_debs
+  (( PREBUILT )) || prepare_debs
   exit 0
 fi
-prepare_debs
+(( PREBUILT )) || prepare_debs
 get_credentials
 if [[ "${CONFIRM_ERASE:-}" != "$DEV" ]]; then
   [[ -t 0 ]] || die "Pas de terminal : definir CONFIRM_ERASE=$DEV pour confirmer l'effacement."
@@ -480,7 +488,8 @@ printf 'nameserver 1.1.1.1\nnameserver 9.9.9.9\n' >> "$MNT/etc/resolv.conf"
 PKGS=(systemd-sysv systemd-timesyncd udev dbus dbus-user-session libpam-systemd polkitd sudo
       network-manager wpasupplicant iw rfkill kmod iproute2 iputils-ping curl ca-certificates gnupg
       locales tzdata less nano bash-completion pciutils usbutils dpkg-dev apt-utils
-      cage foot seatd fonts-dejavu-core xkb-data libgl1-mesa-dri libgbm1)
+      systemd-resolved cage foot seatd fonts-dejavu-core xkb-data libgl1-mesa-dri libgbm1)
+if (( ! PREBUILT )); then
 info "Installation du systeme de base dans le chroot (reseau necessaire, plusieurs minutes)..."
 sync
 in_chroot DEBIAN_FRONTEND=noninteractive apt-get update
@@ -491,6 +500,7 @@ sync
 [[ -x "$MNT/usr/bin/cage" && -x "$MNT/usr/bin/foot" && -x "$MNT/usr/bin/sudo" && -x "$MNT/usr/sbin/NetworkManager" ]] \
   || die "Un des paquets de base n'est pas installe (cage, foot, sudo ou NetworkManager)."
 [[ -e "$MNT/usr/sbin/seatd" || -e "$MNT/usr/bin/seatd" ]] || die "seatd n'est pas installe."
+fi
 
 sed -i "s/^# *\($LOCALE UTF-8\)/\1/" "$MNT/etc/locale.gen" 2>/dev/null || true
 grep -q "^$LOCALE UTF-8" "$MNT/etc/locale.gen" 2>/dev/null || echo "$LOCALE UTF-8" >> "$MNT/etc/locale.gen"
@@ -523,12 +533,18 @@ in_chroot visudo -c >/dev/null 2>&1 || die "sudoers invalide dans l'image."
 in_chroot passwd -l root >/dev/null 2>&1 || die "Verrouillage du compte root impossible."
 echo "   $USERNAME est dans le groupe sudo ; le compte root est verrouille."
 
+if (( ! PREBUILT )); then
 info "Depot local des paquets Raye..."
 mkdir -p "$MNT/var/lib/raye-arm64/debs"
 cp "$DEBS_DIR"/*.deb "$MNT/var/lib/raye-arm64/debs/"
 in_chroot /bin/sh -c 'cd /var/lib/raye-arm64/debs && dpkg-scanpackages --multiversion . /dev/null > Packages 2>/dev/null && gzip -9kf Packages' \
   || die "Index du depot local impossible a creer."
 [[ -s "$MNT/var/lib/raye-arm64/debs/Packages.gz" ]] || die "Index du depot local vide."
+fi
+if (( PREBUILT )); then
+  [[ -f "$MNT/var/lib/raye-arm64/prebuilt" ]] || die "--image : ce fichier n'est pas une image Raye."
+  printf 'deb [trusted=yes] file:/var/lib/raye-arm64/debs ./\n' > "$MNT/etc/apt/sources.list.d/raye-local.list"
+fi
 sync
 
 if [[ -n "$WIFI_SSID" ]]; then
@@ -568,6 +584,7 @@ cat > "$MNT/etc/raye-arm64/firstboot.conf" <<EOF
 RAYE_USER=$USERNAME
 RAYE_SESSION=$SESSION
 RAYE_AUTOLOGIN=$AUTOLOGIN
+RAYE_LANG=${LOCALE%%_*}
 EOF
 date -u +%FT%TZ > "$MNT/var/lib/raye-arm64/firstboot.pending"
 rm -f "$MNT/var/lib/raye-arm64/firstboot.done" "$MNT/var/lib/raye-arm64/firstboot.failed"
@@ -592,7 +609,12 @@ ln -sfn /usr/lib/systemd/system/multi-user.target "$MNT/etc/systemd/system/defau
 rm -f "$MNT/usr/sbin/policy-rc.d"
 rm -f "$MNT/etc/resolv.conf"
 (( resolv_saved == 0 )) || rm -f "$MNT/etc/resolv.conf.orig"
-ln -sfn /run/systemd/resolve/stub-resolv.conf "$MNT/etc/resolv.conf"
+if [[ -f "$MNT/usr/lib/systemd/system/systemd-resolved.service" ]]; then
+  enable_unit /usr/lib/systemd/system/systemd-resolved.service
+  ln -sfn /run/systemd/resolve/stub-resolv.conf "$MNT/etc/resolv.conf"
+else
+  printf 'nameserver 1.1.1.1\nnameserver 9.9.9.9\n' > "$MNT/etc/resolv.conf"
+fi
 in_chroot apt-get clean || true
 restore_sysctl; throttle_writeback
 sync

@@ -1,0 +1,1 @@
+DPkg::Post-Invoke { "[ -x /usr/local/bin/raye-gpu ] && /usr/local/bin/raye-gpu repatch || true"; };

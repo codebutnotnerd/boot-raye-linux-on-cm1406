@@ -1,0 +1,27 @@
+#!/bin/bash
+# Prepare gpuapp : Mesa Zink sur le pilote Vulkan de libmali. Couche WSI : Arm (MIT), correctif zoan37 (MIT).
+set -euo pipefail
+die(){ echo "[-] $*" >&2; exit 1; }
+D=/opt/raye-gpu; V=$D/vulkan; SO=libVkLayer_window_system_integration.so
+[[ -e $D/lib/libmali.so.0 ]] || die "lancer d'abord : sudo raye-gpu install"
+DEBIAN_FRONTEND=noninteractive apt-get install -y git cmake g++ make pkg-config libvulkan-dev wayland-protocols \
+  libwayland-dev libdrm-dev vulkan-tools mesa-vulkan-drivers libgl1-mesa-dri mesa-utils
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+mkdir -p $V/layer
+printf '{"file_format_version":"1.0.0","ICD":{"library_path":"%s","api_version":"1.3.211"}}\n' $D/lib/libmali.so.0 > $V/mali_icd.json
+VK_DRIVER_FILES=$V/mali_icd.json vulkaninfo --summary 2>&1 | grep -q Mali || die "Vulkan ne trouve pas le Mali (vulkaninfo)"
+git init -q $T/w
+git -C $T/w fetch -q --depth 1 https://gitlab.freedesktop.org/mesa/vulkan-wsi-layer.git f5148d4f8c541f8aeddc88170b9e2dbbea2e8b43
+git -C $T/w checkout -q FETCH_HEAD
+git -C $T/w apply /usr/local/libexec/raye-arm64/wsi.patch
+sed -i 's/override_params = { 2, 0 };/override_params = { 4, 0 };/' $T/w/wsi/wayland/surface_properties.cpp
+sed -i 's/ -Werror//g' $T/w/CMakeLists.txt
+cmake -S $T/w -B $T/w/build -DCMAKE_BUILD_TYPE=Release -DBUILD_WSI_HEADLESS=1 -DBUILD_WSI_WAYLAND=1 \
+  -DSELECT_EXTERNAL_ALLOCATOR=dma_buf_heaps -DWSIALLOC_MEMORY_HEAP_NAME=system -DKERNEL_HEADER_DIR=/usr/include
+make -C $T/w/build -j"$(nproc)"
+install -m755 $T/w/build/$SO $V/layer/
+install -m644 $T/w/build/VkLayer_window_system_integration.json $V/layer/
+chmod -R a+rX $D
+echo 'SUBSYSTEM=="dma_heap", KERNEL=="system", GROUP="video", MODE="0660"' > /etc/udev/rules.d/70-raye-dma-heap.rules
+chgrp video /dev/dma_heap/system && chmod 660 /dev/dma_heap/system
+echo "[+] pret. Sans sudo, sur le bureau : gpuapp --check"

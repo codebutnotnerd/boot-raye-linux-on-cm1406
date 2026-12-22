@@ -1,0 +1,10 @@
+[Unit]
+Description=Raye GPU : retour arriere automatique
+Before=display-manager.service
+
+[Service]
+ExecStartPre=/usr/local/bin/raye-gpu guard
+ExecStart=/bin/sh -c 'sleep 90; rm -f /var/lib/raye-gpu/trying'
+
+[Install]
+WantedBy=multi-user.target

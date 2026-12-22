@@ -1,0 +1,50 @@
+#!/bin/bash
+# raye-gpu : KWin sur le Mali-G57 (libmali repris du ChromeOS de la machine). Experimental.
+set -u
+D=/opt/raye-gpu
+B=/usr/bin/kwin_wayland
+ST=/var/lib/raye-gpu
+KD=/etc/systemd/user/plasma-kwin_wayland.service.d
+PD=/etc/systemd/user/plasma-plasmashell.service.d
+SD=/etc/sddm.conf.d/10-raye-arm64.conf
+export HOME=${HOME:-/root}
+root(){ [[ $EUID -eq 0 ]] || { echo "lancer avec sudo" >&2; exit 1; }; }
+check(){ local o; o=$(LD_LIBRARY_PATH=$D/lib $D/bin/gpu-test 2>&1); echo "$o"; grep -q 'GPU : Mali' <<<"$o" && grep -q 'TEST REUSSI' <<<"$o"; }
+patch_kwin(){
+  command -v patchelf >/dev/null || apt-get install -y patchelf || return 1
+  mkdir -p $ST
+  [[ $(patchelf --print-rpath $B) == "$D/lib" ]] && return 0
+  cp $B $ST/kwin_wayland.orig && cp $B $ST/new || return 1
+  patchelf --force-rpath --set-rpath $D/lib $ST/new && install -m755 $ST/new $B || return 1
+  if ldd $B | grep -q "not found"; then install -m755 $ST/kwin_wayland.orig $B; return 1; fi
+}
+turn_off(){
+  [[ -f $ST/kwin_wayland.orig && $(patchelf --print-rpath $B 2>/dev/null) == "$D/lib" ]] && install -m755 $ST/kwin_wayland.orig $B
+  rm -f $ST/enabled $ST/trying $KD/raye-gpu.conf $PD/raye-gpu.conf
+  sed -i 's/^CompositorCommand=env KWIN_COMPOSE=O2ES /CompositorCommand=/' $SD 2>/dev/null
+  systemctl disable raye-gpu-guard >/dev/null 2>&1
+}
+case "${1:-status}" in
+  apps) root; bash /usr/local/libexec/raye-arm64/gpuapp-build ;;
+  install) root; bash /usr/local/libexec/raye-arm64/gpu-build && check ;;
+  on) root
+    check >/dev/null || { echo "[-] le Mali ne repond pas, rien n'est active" >&2; exit 1; }
+    patch_kwin || { echo "[-] KWin non modifie" >&2; exit 1; }
+    mkdir -p $KD $PD
+    printf '[Service]\nEnvironment=KWIN_COMPOSE=O2ES\n' > $KD/raye-gpu.conf
+    printf '[Service]\nEnvironment=QT_QUICK_BACKEND=software\n' > $PD/raye-gpu.conf
+    sed -i 's/^CompositorCommand=kwin_wayland/CompositorCommand=env KWIN_COMPOSE=O2ES kwin_wayland/' $SD 2>/dev/null
+    rm -f $ST/trying; touch $ST/enabled
+    systemctl daemon-reload; systemctl enable raye-gpu-guard >/dev/null 2>&1
+    echo "[+] active. sudo reboot, puis attendre 2 minutes avant tout autre redemarrage" ;;
+  off) root; turn_off; echo "[+] rendu d'origine. sudo reboot" ;;
+  repatch) root; [[ -f $ST/enabled ]] && { check >/dev/null && patch_kwin || turn_off; }; true ;;
+  guard) root
+    if [[ -e $ST/trying ]]; then echo "demarrage precedent rate : GPU desactive"; turn_off
+    else touch $ST/trying; sync; fi ;;
+  status)
+    [[ -f $ST/enabled ]] && echo "active" || echo "desactive"
+    q=$(command -v qdbus6 || echo /usr/lib/qt6/bin/qdbus)
+    $q org.kde.KWin /KWin supportInformation 2>/dev/null | grep -iE 'Compositing Type|OpenGL renderer' ;;
+  *) echo "usage : raye-gpu install|on|off|status|apps" >&2; exit 2 ;;
+esac

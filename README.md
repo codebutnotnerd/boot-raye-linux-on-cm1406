@@ -48,7 +48,7 @@ Other options: `--session hyprland`, `--no-autologin`, `--user`, `--keymap`, `--
 
 ## If no desktop shows up
 
-I haven't been able to test Plasma on this Chromebook's Mali-G57 GPU. The CM1406 project only showed Hyprland working. Plasma probably falls back to software rendering, which is slow.
+From 0.4 on, KWin runs on the Mali-G57 (confirmed on one CM1406 with manual scripts; this integrated installer is not yet tested on hardware).
 
 - If there is no desktop after 3 minutes, a service hands the screen back to the terminal and writes `/var/log/raye-graphics-failure.log`. After 3 boots in a row without a working desktop, SDDM is skipped and the terminal starts directly.
 - In the terminal you have `raye-arm64 diag` (screen, SDDM and Wi-Fi state), `sudo raye-session hyprland` to try the other session, `sudo raye-session software on` to force software rendering in Plasma, and `nmtui` for Wi-Fi.
@@ -57,7 +57,6 @@ I haven't been able to test Plasma on this Chromebook's Mali-G57 GPU. The CM1406
 
 ## Known limitations
 
-- No GPU acceleration yet. ChromeOS's libmali driver needs to be adapted to Ubuntu's glibc, which the Arch project does with a dedicated tool. That's the next step once the desktop boots.
 - No Raye Store, and no GRUB or TPM encryption from Raye (those are amd64 only).
 - Suspend is disabled, as in the CM1406 project. No hardware video decoding.
 - The Ubuntu image signature is checked against the two published "Ubuntu CD Image Automatic Signing Key" keys. If the installer rejects the signature while your network works, `UBUNTU_SKIP_GPG=1` skips the check. Avoid it if you can.
@@ -69,3 +68,21 @@ I haven't been able to test Plasma on this Chromebook's Mali-G57 GPU. The CM1406
 - Black screen on the logo for more than 3 minutes: hold the power button, unplug the stick, and press `Ctrl+D` to boot ChromeOS.
 - After a ChromeOS update the stick's kernel may stop booting. Run `sudo bash install.sh` again to rebuild the stick.
 - Install log: `/var/tmp/raye-ubuntu-install.log`.
+
+## 0.4 : GPU, smooth mode, DNS
+- Le premier démarrage active le Mali-G57 pour KWin (libmali copié depuis le ChromeOS de la machine, non redistribué). Plasmashell et les applications restent sur le CPU. `sudo raye-gpu on|off`, `raye-gpu status`.
+- Retour automatique au rendu d'origine si le démarrage précédent n'a pas tenu 90 s.
+- Smooth mode (désactivé par défaut) : `sudo raye-smooth on|off|status`.
+- DNS corrigé (systemd-resolved, repli sur 1.1.1.1).
+- Shim EGL et correctif RELR adaptés de github.com/zoan37/lenovo-slim3-chromebook-omarchy (MIT, Copyright (c) 2026 zoan37).
+
+## 0.5 (experimental, non teste sur materiel)
+- `gpuapp <programme>` apres `sudo raye-gpu apps` : applications Wayland sur le Mali (pas les snaps ni X11).
+- `raye-diag` : rapport unique, informations sensibles masquees.
+- `--lang fr|en` : langue et clavier du systeme installe (l'installateur reste en francais).
+- `sudo bash update.sh` sur une cle existante : mise a jour sans effacer.
+
+## 0.6 (experimental) : image prete
+- GitHub > Actions > "Image Raye CM1406" construit l'image et la publie en release.
+- Sur le Chromebook (VT2) : `sudo bash raye-install.sh`. Bureau directement, sans installation au premier demarrage.
+- Le noyau et libmali viennent du Chromebook ; ils ne sont pas dans l'image.

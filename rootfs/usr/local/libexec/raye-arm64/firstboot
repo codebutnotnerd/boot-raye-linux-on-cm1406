@@ -13,9 +13,14 @@ fail() { echo "[-] $*"; echo "$*" > $ST/firstboot.reason; touch $ST/firstboot.fa
 n=$(( $(cat $ST/firstboot.attempts 2>/dev/null || echo 0) + 1 )); echo "$n" > $ST/firstboot.attempts
 (( n <= 3 )) || fail "3 essais sans succes"
 
+if [[ ! -f $ST/prebuilt ]]; then # image prete : rien a telecharger
 echo "== attente du reseau"
 ok=0
 for i in $(seq 1 90); do
+  if (( i % 6 == 0 )) && ping -c1 -W3 1.1.1.1 >/dev/null 2>&1 && ! getent hosts ports.ubuntu.com >/dev/null; then
+    echo "[!] DNS en panne : passage sur 1.1.1.1 / 9.9.9.9"
+    rm -f /etc/resolv.conf; printf 'nameserver 1.1.1.1\nnameserver 9.9.9.9\n' > /etc/resolv.conf
+  fi
   if curl -fsS -m 8 -o /dev/null http://ports.ubuntu.com/ubuntu-ports/dists/resolute/Release; then ok=1; break; fi
   sleep 5
 done
@@ -61,6 +66,9 @@ bulk_or_each "son, graphique, polices" pipewire-audio pipewire-pulse wireplumber
   libgl1-mesa-dri libegl-mesa0 libgbm1 mesa-vulkan-drivers qt6-wayland xwayland fonts-inter fonts-noto-core \
   fonts-noto-color-emoji kscreen kde-config-sddm xdg-user-dirs xdg-desktop-portal-kde plasma-nm plasma-pa bluedevil powerdevil
 
+fi
+[[ ${RAYE_BUILD:-0} == 1 ]] && exit 0
+
 sess_file=""
 case "$RAYE_SESSION" in
   hyprland) sess_file="$(cd /usr/share/wayland-sessions 2>/dev/null && ls raye-hyprland.desktop 2>/dev/null | head -1)" ;;
@@ -95,6 +103,15 @@ systemctl disable raye-terminal.service
 systemctl enable raye-graphics-watchdog.service
 rm -f /usr/sbin/policy-rc.d
 if command -v plymouth-set-default-theme >/dev/null 2>&1; then :; fi
+
+[[ -f $ST/prebuilt ]] || bulk_or_each "langue" "language-pack-${RAYE_LANG:-fr}" "language-pack-kde-${RAYE_LANG:-fr}"
+
+echo "== acceleration GPU (experimental)"
+if timeout 1200 /usr/local/bin/raye-gpu install && /usr/local/bin/raye-gpu on; then
+  echo "[+] KWin utilisera le Mali-G57"
+else
+  echo "[!] GPU non active (bureau en rendu CPU). Reessayer : sudo raye-gpu install && sudo raye-gpu on"
+fi
 
 touch $ST/firstboot.done; rm -f $ST/firstboot.pending $ST/firstboot.failed
 echo "== $(date -u +%FT%TZ) premier demarrage : termine, redemarrage"

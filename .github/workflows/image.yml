@@ -1,0 +1,38 @@
+name: Image Raye CM1406
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: "Tag de la release", default: "v0.6", required: true }
+permissions:
+  contents: write
+  actions: read
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Paquets Raye (artefact, sinon release "debs")
+        run: |
+          mkdir -p debs
+          gh run download -n raye-arm64-debs -D debs ||
+            { gh release download debs -p 'raye-arm64-debs*.zip' -D debs; unzip -q debs/*.zip -d debs; }
+          find debs -mindepth 2 -name '*.deb' -exec mv -t debs {} +
+          test "$(ls debs/*.deb | wc -l)" -ge 20
+      - name: Construire
+        run: |
+          mkdir out
+          sudo bash scripts/build-image.sh debs out/raye-cm1406.tar.gz
+          cd out
+          sudo chown "$USER" raye-cm1406.tar.gz
+          sha256sum raye-cm1406.tar.gz > SHA256SUMS
+          split -b 1900M raye-cm1406.tar.gz raye-cm1406.tar.gz.part-
+          rm raye-cm1406.tar.gz
+          sha256sum *.part-* >> SHA256SUMS
+          bash ../scripts/make-installer.sh "$GITHUB_REPOSITORY" "$TAG" raye-install.sh
+      - name: Publier (brouillon de pre-version)
+        run: |
+          gh release create "$TAG" out/* --prerelease --target "$GITHUB_SHA" --title "$TAG" --notes "Image experimentale, non testee. Telecharger raye-install.sh puis : sudo bash raye-install.sh"

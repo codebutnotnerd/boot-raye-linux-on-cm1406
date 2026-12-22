@@ -1,0 +1,22 @@
+#!/bin/bash
+# raye-diag : un seul rapport (~/raye-diag.txt), reseaux, mots de passe et adresses MAC masques.
+O=$HOME/raye-diag.txt
+s(){ echo; echo "== $1"; shift; "$@" 2>&1 | head -60; }
+{
+  s version uname -a
+  s gpu raye-gpu status
+  s "gpu test" env LD_LIBRARY_PATH=/opt/raye-gpu/lib /opt/raye-gpu/bin/gpu-test
+  s frequences raye-smooth status
+  s reseau nmcli -t -f DEVICE,TYPE,STATE device
+  s dns getent hosts ports.ubuntu.com
+  s son wpctl status
+  s bluetooth systemctl is-active bluetooth
+  s luminosite ls /sys/class/backlight /sys/class/leds
+  s services systemctl --failed --no-pager
+  s journal journalctl -b -p err --no-pager -n 40
+  s session journalctl --user -b -p warning --no-pager -n 40
+} | sed -E 's/([0-9A-Fa-f]{2}[:_]){5}[0-9A-Fa-f]{2}/XX:XX:XX:XX:XX:XX/g; s/(psk|password|ssid)([=: ]+).*/\1\2***/Ig' > "$O"
+for n in $(nmcli -t -f NAME connection show 2>/dev/null | tr ' ' '\001'); do
+  n=$(tr '\001' ' ' <<<"$n" | sed 's/[][\.*^$/]/\\&/g'); sed -i "s/$n/<reseau>/g" "$O"
+done
+echo "rapport : $O  (a relire avant de le partager)"
